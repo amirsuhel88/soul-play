@@ -4,18 +4,18 @@
 > **Allowed Phase Statuses:** `Pending` | `In Progress` | `Done` | `Blocked`
 
 ## Project Dashboard
-- **Overall Completion:** 12%
-- **Active Phase:** Phase 1 — Music Scanning and Library Engine (`docs/plan.md` lines `511–700`)
-- **Active Blockers:** None (API 26 emulator/device not present locally for final API 26 manual check; Phase 1 verified on JVM and API 34 hardware)
-- **Next Action:** Complete optional API 26 emulator/device check and `adb push` live-observer check, or confirm moving to Phase 2 (`docs/plan.md` lines `701–878`).
+- **Overall Completion:** 24%
+- **Active Phase:** Phase 3 — Modern UI with Material 3 Expressive Design (`docs/plan.md` lines `879–1078`) — Ready to start
+- **Active Blockers:** None (API 26 emulator/device not present locally for API 26 verification of Phases 1–2; both phases verified on JVM and `SM-A528B` API 34 hardware)
+- **Next Action:** Confirm starting Phase 3 (`docs/plan.md` lines `879–1078`), and optionally run API 26 emulator/device verification when an API 26 image is available.
 
 ## Phase Summary
 
 | Phase | Plan Lines | Status | Completion | Active Blockers | Technical Artifact Summary |
 | --- | --- | --- | ---: | --- | --- |
 | Phase 1: Music Scanning and Library Engine | `511–700` | In Progress | 95% | Needs API 26 manual check | Implemented `:app` Gradle catalog (AGP 9.2.1, Hilt, Room 2.8.5 with exported schema, Coil 3.4.0, DataStore, ktlint/Detekt), `MediaStoreScanner` incremental sync + `MediaStoreObserver` + `ArtworkLoader`, and `PermissionGate` + temporary Songs/Albums/Artists Compose UI for **Soul Play**. Verified 10 JVM unit tests, 5 instrumented Room/sync tests, lint, ktlint, Detekt, and live install/scan on `SM-A528B` (Android 14 / API 34). |
-| Phase 2: Media3 ExoPlayer & Playback Architecture | `701–878` | Pending | 0% | Depends on Phase 1 | Not started; no PlaybackService, ExoPlayer config, or PlayerController created yet. |
-| Phase 3: Modern UI with Material 3 Expressive Design | `879–1078` | Pending | 0% | Depends on Phases 1–2 | Not started; no NowPlayingSheet, waveform visualizer, or Palette theme engine created yet. |
+| Phase 2: Media3 ExoPlayer & Playback Architecture | `701–878` | In Progress | 95% | Needs API 26 check | Implemented `PlaybackService` (`MediaSessionService`) with `ExoPlayerFactory` (`USAGE_MEDIA`, `CONTENT_TYPE_MUSIC`, `DefaultLoadControl`, audio focus/noisy handling, `WAKE_LOCK`, DataStore-backed audio offload preference), `PlaybackSessionCallback` (Room URI resolution + caller/command guard), `PlaybackErrorSkipPolicy` (3-error guard + rescan trigger), `MediaControllerPlayerController` (separate `PositionState` 250 ms ticker, cold-start command queue, reconnect), and `LibraryScreen` tap-to-play + mini transport bar + error snackbar. Verified 31/31 JVM unit tests, 9/9 instrumented tests on `SM-A528B` API 34, ktlint, detekt, and lintDebug. |
+| Phase 3: Modern UI with Material 3 Expressive Design | `879–1078` | Pending | 0% | None (Phases 1–2 ready) | Not started; no NowPlayingSheet, waveform visualizer, or Palette theme engine created yet. |
 | Phase 4: Background Playback, Notifications & System MediaSession | `1079–1260` | Pending | 0% | Depends on Phases 2–3 | Not started; no MediaLibraryService migration, notification provider, or Auto/Wear support yet. |
 | Phase 5: Playlists, Favorites, Shuffle & Queue Logic | `1261–1268` | Pending | 0% | Depends on Phases 1–4 | Not started; no playlist cross-ref schema, Fisher-Yates queue machine, or Proto DataStore resumption yet. |
 | Phase 6: Equalizer Integration & Audio Effects | `1269–1278` | Pending | 0% | Depends on Phase 2 | Not started; no AudioSessionId DSP binding, EQ UI, or effect presets yet. |
@@ -31,10 +31,10 @@
 - **Verification:** `ktlintCheck`, `detekt`, `lintDebug` (0 errors, no baseline), `testDebugUnitTest` (10/10 passed), `connectedDebugAndroidTest` on `SM-A528B` API 34 (5/5 passed), and live debug install/launch/MediaStore scan (247 tracks) verified on `SM-A528B` API 34. Pending: API 26 emulator/device manual check and `adb push` live `ContentObserver` verification.
 
 ### Phase 2: Media3 ExoPlayer & Playback Architecture (`701–878`)
-- [ ] **2.1** ExoPlayer Instance Configuration & Audio Attributes
-- [ ] **2.2** Playback Controller & State Unification Architecture (`PlayerController` / `StateFlow`)
-- [ ] **2.3** Transport & Audio Focus Management
-- **Verification:** Not run (must pass unit tests and instrumented playback tests on API 26 and API 34+)
+- [x] **2.1** ExoPlayer Instance Configuration & Audio Attributes
+- [x] **2.2** Playback Controller & State Unification Architecture (`PlayerController` / `StateFlow`)
+- [x] **2.3** Transport & Audio Focus Management
+- **Verification:** `ktlintCheck`, `detekt`, `lintDebug` (0 errors), `testDebugUnitTest` (31/31 passed), and `connectedDebugAndroidTest` on `SM-A528B` API 34 (9/9 passed, including 5s WAV play/seek/complete, unknown `mediaId` drop, corrupt MP3 auto-skip, and transient/permanent audio focus). Pending: API 26 emulator/device verification.
 
 ### Phase 3: Modern UI with Material 3 Expressive Design (`879–1078`)
 - [ ] **3.1** Now Playing Sheet, `AnchoredDraggable` Architecture & Motion Constraints
@@ -43,8 +43,7 @@
 - [ ] **3.4** Asynchronous Palette Extraction & WCAG Contrast Pipeline
 - [ ] **3.5** Navigation Architecture & Recomposition-Optimized Lazy Grids
 - [ ] **3.6** Dynamic Album-Art Theme Engine
-- **Verification:** Not run
-
+- **Verificat
 ### Phase 4: Background Playback, Notifications & System MediaSession (`1079–1260`)
 - [ ] **4.1** Architecture & Service Lifecycle Management
 - [ ] **4.2** `MediaSession.Callback` Delegation & Command Interception
@@ -80,3 +79,4 @@
 ## Session Log
 - **2026-12-13:** Initialized [Gemini.md](./Gemini.md) with verified line ranges for `docs/plan.md` (1,264 lines) and created root `PROGRESS.md` with all 8 phases set to `Pending` (0%). No application code or Gradle project files exist yet.
 - **2026-12-13:** Completed Phase 1 implementation and dev setup for **Soul Play** on branch `feature/phase1-library-engine`: Gradle version catalog + AGP 9.2.1 + Hilt + Room (`exportSchema = true` + `FavoriteEntity`) + Coil 3 `ArtworkLoader` + DataStore + `MediaStoreScanner` + `MediaStoreObserver` + `PermissionGate` + temporary Songs/Albums/Artists Compose screen. Verified on JVM unit tests (10/10), Room/scanner instrumented tests (5/5), lint/ktlint/detekt, and live Samsung `SM-A528B` (Android 14 / API 34) install & cold launch; API 26 manual check remains pending.
+- **2026-12-13:** Completed Phase 2 Media3 ExoPlayer & Playback Architecture (`PlaybackService`, `ExoPlayerFactory`, `PlaybackSessionCallback`, `PlaybackErrorSkipPolicy`, `MediaControllerPlayerController`, DataStore `audioOffloadEnabled`, and `LibraryScreen` tap-to-play + mini transport bar + snackbar). Verified `ktlintCheck`, `detekt`, `lintDebug`, 31/31 JVM unit tests, and 9/9 instrumented tests on `SM-A528B` (API 34); merged into `main` and ready for Phase 3.
