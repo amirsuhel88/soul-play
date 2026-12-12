@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
@@ -25,18 +23,14 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -61,14 +55,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
 import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.ui.components.AlbumThumbnail
+import com.amir.musicplayer.ui.components.ExpressivePlayPauseFab
+import com.amir.musicplayer.ui.components.ExpressiveSpringIconButton
+import com.amir.musicplayer.ui.components.PlayPauseMorphIcon
 import com.amir.musicplayer.ui.library.TrackUiModel
 import com.amir.musicplayer.ui.library.formatDurationMs
 import kotlinx.coroutines.flow.StateFlow
 
 private val MINI_BAR_HEIGHT = 64.dp
 private val MINI_ART_PLACEHOLDER_WIDTH = 68.dp
-private val PLAY_FAB_SIZE = 68.dp
-private val PLAY_ICON_SIZE = 34.dp
 private const val INACTIVE_TRACK_ALPHA = 0.24f
 
 private const val MINI_SUBTITLE_ALPHA = 0.78f
@@ -141,20 +136,20 @@ private fun MiniPlayerContentRow(
             )
         }
         IconButton(onClick = onPlayPause, enabled = interactive) {
-            Icon(
-                imageVector = if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            PlayPauseMorphIcon(
+                isPlaying = ui.isPlaying,
                 contentDescription =
                     stringResource(if (ui.isPlaying) R.string.playback_pause_cd else R.string.playback_play_cd),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
-        IconButton(onClick = onNext, enabled = interactive && ui.canSkipNext) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = stringResource(R.string.playback_next_cd),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
+        ExpressiveSpringIconButton(
+            icon = Icons.Rounded.SkipNext,
+            contentDescription = stringResource(R.string.playback_next_cd),
+            onClick = onNext,
+            enabled = interactive && ui.canSkipNext,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
     }
 }
 
@@ -315,75 +310,50 @@ internal fun NowPlayingTransportRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleShuffle, enabled = interactive) {
-            Icon(
-                imageVector = Icons.Rounded.Shuffle,
-                contentDescription = stringResource(R.string.playback_shuffle_cd),
-                tint =
-                    if (ui.shuffleEnabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
-        IconButton(onClick = onPrevious, enabled = interactive && ui.canSkipPrevious) {
-            Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = stringResource(R.string.playback_previous_cd),
-                modifier = Modifier.size(32.dp),
-            )
-        }
-        PlayPauseHeroButton(
-            isPlaying = ui.isPlaying,
-            interactive = interactive,
-            onClick = onPlayPause,
+        ExpressiveSpringIconButton(
+            icon = Icons.Rounded.Shuffle,
+            contentDescription = stringResource(R.string.playback_shuffle_cd),
+            onClick = onToggleShuffle,
+            enabled = interactive,
+            tint =
+                if (ui.shuffleEnabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
         )
-        IconButton(onClick = onNext, enabled = interactive && ui.canSkipNext) {
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = stringResource(R.string.playback_next_cd),
-                modifier = Modifier.size(32.dp),
-            )
-        }
-        IconButton(onClick = onCycleRepeatMode, enabled = interactive) {
-            Icon(
-                imageVector = if (ui.repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                contentDescription = stringResource(R.string.playback_repeat_cd),
-                tint =
-                    if (ui.repeatMode == RepeatMode.Off) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-internal fun PlayPauseHeroButton(
-    isPlaying: Boolean,
-    interactive: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilledIconButton(
-        onClick = onClick,
-        enabled = interactive,
-        shape = CircleShape,
-        colors =
-            IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        modifier = modifier.size(PLAY_FAB_SIZE),
-    ) {
-        Icon(
-            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        ExpressiveSpringIconButton(
+            icon = Icons.Rounded.SkipPrevious,
+            contentDescription = stringResource(R.string.playback_previous_cd),
+            onClick = onPrevious,
+            enabled = interactive && ui.canSkipPrevious,
+            iconSize = 32.dp,
+        )
+        ExpressivePlayPauseFab(
+            isPlaying = ui.isPlaying,
             contentDescription =
-                stringResource(if (isPlaying) R.string.playback_pause_cd else R.string.playback_play_cd),
-            modifier = Modifier.size(PLAY_ICON_SIZE),
+                stringResource(if (ui.isPlaying) R.string.playback_pause_cd else R.string.playback_play_cd),
+            onClick = onPlayPause,
+            enabled = interactive,
+        )
+        ExpressiveSpringIconButton(
+            icon = Icons.Rounded.SkipNext,
+            contentDescription = stringResource(R.string.playback_next_cd),
+            onClick = onNext,
+            enabled = interactive && ui.canSkipNext,
+            iconSize = 32.dp,
+        )
+        ExpressiveSpringIconButton(
+            icon = if (ui.repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            contentDescription = stringResource(R.string.playback_repeat_cd),
+            onClick = onCycleRepeatMode,
+            enabled = interactive,
+            tint =
+                if (ui.repeatMode == RepeatMode.Off) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
         )
     }
 }
