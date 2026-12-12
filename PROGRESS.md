@@ -5,38 +5,38 @@
 
 ## Project Dashboard
 - **Overall Completion:** 12%
-- **Active Phase:** Phase 1 — Music Scanning and Library Engine (`docs/plan.md` lines `450–653`)
+- **Active Phase:** Phase 1 — Music Scanning and Library Engine (`docs/plan.md` lines `511–700`)
 - **Active Blockers:** None (API 26 emulator/device not present locally for final API 26 manual check; Phase 1 verified on JVM and API 34 hardware)
-- **Next Action:** Complete optional API 26 emulator/device check and `adb push` live-observer check, or confirm moving to Phase 2 (`docs/plan.md` lines `654–831`).
+- **Next Action:** Complete optional API 26 emulator/device check and `adb push` live-observer check, or confirm moving to Phase 2 (`docs/plan.md` lines `701–878`).
 
 ## Phase Summary
 
 | Phase | Plan Lines | Status | Completion | Active Blockers | Technical Artifact Summary |
 | --- | --- | --- | ---: | --- | --- |
-| Phase 1: Music Scanning and Library Engine | `450–653` | In Progress | 95% | Needs API 26 manual check | Implemented `:app` Gradle catalog (AGP 9.2.1, Hilt, Room 2.8.5 with exported schema, Coil 3.4.0, DataStore, ktlint/Detekt), `MediaStoreScanner` incremental sync + `MediaStoreObserver` + `ArtworkLoader`, and `PermissionGate` + temporary Songs/Albums/Artists Compose UI for **Soul Play**. Verified 10 JVM unit tests, 5 instrumented Room/sync tests, lint, ktlint, Detekt, and live install/scan on `SM-A528B` (Android 14 / API 34). |
-| Phase 2: Media3 ExoPlayer & Playback Architecture | `654–831` | Pending | 0% | Depends on Phase 1 | Not started; no PlaybackService, ExoPlayer config, or PlayerController created yet. |
-| Phase 3: Modern UI with Material 3 Expressive Design | `832–1031` | Pending | 0% | Depends on Phases 1–2 | Not started; no NowPlayingSheet, waveform visualizer, or Palette theme engine created yet. |
-| Phase 4: Background Playback, Notifications & System MediaSession | `1032–1213` | Pending | 0% | Depends on Phases 2–3 | Not started; no MediaLibraryService migration, notification provider, or Auto/Wear support yet. |
-| Phase 5: Playlists, Favorites, Shuffle & Queue Logic | `1214–1221` | Pending | 0% | Depends on Phases 1–4 | Not started; no playlist cross-ref schema, Fisher-Yates queue machine, or Proto DataStore resumption yet. |
-| Phase 6: Equalizer Integration & Audio Effects | `1222–1231` | Pending | 0% | Depends on Phase 2 | Not started; no AudioSessionId DSP binding, EQ UI, or effect presets yet. |
-| Phase 7: Synchronized Lyrics & Ecosystem Features | `1232–1241` | Pending | 0% | Depends on Phases 2–3 | Not started; no LRC/SYLT/USLT parser, karaoke UI, CastPlayer, or Glance widgets yet. |
-| Phase 8: Performance Optimization, Edge Cases & Testing | `1242–1247` | Pending | 0% | Depends on Phases 1–7 | Not started; no Coil cache tuning, Macrobenchmark/Baseline Profile, or full edge-case test pass yet. |
+| Phase 1: Music Scanning and Library Engine | `511–700` | In Progress | 95% | Needs API 26 manual check | Implemented `:app` Gradle catalog (AGP 9.2.1, Hilt, Room 2.8.5 with exported schema, Coil 3.4.0, DataStore, ktlint/Detekt), `MediaStoreScanner` incremental sync + `MediaStoreObserver` + `ArtworkLoader`, and `PermissionGate` + temporary Songs/Albums/Artists Compose UI for **Soul Play**. Verified 10 JVM unit tests, 5 instrumented Room/sync tests, lint, ktlint, Detekt, and live install/scan on `SM-A528B` (Android 14 / API 34). |
+| Phase 2: Media3 ExoPlayer & Playback Architecture | `701–878` | Pending | 0% | Depends on Phase 1 | Not started; no PlaybackService, ExoPlayer config, or PlayerController created yet. |
+| Phase 3: Modern UI with Material 3 Expressive Design | `879–1078` | Pending | 0% | Depends on Phases 1–2 | Not started; no NowPlayingSheet, waveform visualizer, or Palette theme engine created yet. |
+| Phase 4: Background Playback, Notifications & System MediaSession | `1079–1260` | Pending | 0% | Depends on Phases 2–3 | Not started; no MediaLibraryService migration, notification provider, or Auto/Wear support yet. |
+| Phase 5: Playlists, Favorites, Shuffle & Queue Logic | `1261–1268` | Pending | 0% | Depends on Phases 1–4 | Not started; no playlist cross-ref schema, Fisher-Yates queue machine, or Proto DataStore resumption yet. |
+| Phase 6: Equalizer Integration & Audio Effects | `1269–1278` | Pending | 0% | Depends on Phase 2 | Not started; no AudioSessionId DSP binding, EQ UI, or effect presets yet. |
+| Phase 7: Synchronized Lyrics & Ecosystem Features | `1279–1288` | Pending | 0% | Depends on Phases 2–3 | Not started; no LRC/SYLT/USLT parser, karaoke UI, CastPlayer, or Glance widgets yet. |
+| Phase 8: Performance Optimization, Edge Cases & Testing | `1289–1294` | Pending | 0% | Depends on Phases 1–7 | Not started; no Coil cache tuning, Macrobenchmark/Baseline Profile, or full edge-case test pass yet. |
 
 ## Phase Checklists
 
-### Phase 1: Music Scanning and Library Engine (`450–653`)
+### Phase 1: Music Scanning and Library Engine (`511–700`)
 - [x] **1.1** Permission Handling & Storage Access (`READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE`)
 - [x] **1.2** MediaStore Query Pipeline (`ContentObserver`, `Flow`, duration/MIME filtering)
 - [x] **1.3** Room Persistence Layer (`TrackEntity`, `AlbumEntity`, `ArtistEntity`, `FavoriteEntity`, incremental sync)
 - **Verification:** `ktlintCheck`, `detekt`, `lintDebug` (0 errors, no baseline), `testDebugUnitTest` (10/10 passed), `connectedDebugAndroidTest` on `SM-A528B` API 34 (5/5 passed), and live debug install/launch/MediaStore scan (247 tracks) verified on `SM-A528B` API 34. Pending: API 26 emulator/device manual check and `adb push` live `ContentObserver` verification.
 
-### Phase 2: Media3 ExoPlayer & Playback Architecture (`654–831`)
+### Phase 2: Media3 ExoPlayer & Playback Architecture (`701–878`)
 - [ ] **2.1** ExoPlayer Instance Configuration & Audio Attributes
 - [ ] **2.2** Playback Controller & State Unification Architecture (`PlayerController` / `StateFlow`)
 - [ ] **2.3** Transport & Audio Focus Management
 - **Verification:** Not run (must pass unit tests and instrumented playback tests on API 26 and API 34+)
 
-### Phase 3: Modern UI with Material 3 Expressive Design (`832–1031`)
+### Phase 3: Modern UI with Material 3 Expressive Design (`879–1078`)
 - [ ] **3.1** Now Playing Sheet, `AnchoredDraggable` Architecture & Motion Constraints
 - [ ] **3.2** Material 3 Expressive Spring Physics & Vector Icon Morphing
 - [ ] **3.3** Custom Canvas Audio Waveform Visualizer & FFT Math Render Engine
@@ -45,34 +45,34 @@
 - [ ] **3.6** Dynamic Album-Art Theme Engine
 - **Verification:** Not run
 
-### Phase 4: Background Playback, Notifications & System MediaSession (`1032–1213`)
+### Phase 4: Background Playback, Notifications & System MediaSession (`1079–1260`)
 - [ ] **4.1** Architecture & Service Lifecycle Management
 - [ ] **4.2** `MediaSession.Callback` Delegation & Command Interception
 - [ ] **4.3** System Media Notification Provider
 - [ ] **4.4** Android Auto & Wear OS External System Connectivity
 - **Verification:** Not run
 
-### Phase 5: Playlists, Favorites, Shuffle & Queue Logic (`1214–1221`)
+### Phase 5: Playlists, Favorites, Shuffle & Queue Logic (`1261–1268`)
 - [ ] **5.1** Relational Database Playlist Schema & DAO Layer
 - [ ] **5.2** Shuffle Engine & Dynamic Queue State Machine
 - [ ] **5.3** State Resumption Engine via Jetpack DataStore
 - **Verification:** Not run
 
-### Phase 6: Equalizer Integration & Audio Effects (`1222–1231`)
+### Phase 6: Equalizer Integration & Audio Effects (`1269–1278`)
 - [ ] **6.1** `AudioSessionId` Mapping & DSP Engine Setup
 - [ ] **6.2** Multi-Band Interactive Equalizer UI & Real-Time Gain Controls
 - [ ] **6.3** Audio Effect Processing Pipeline (Bass Boost, Virtualizer & Loudness Enhancer)
 - [ ] **6.4** Preset Management, Persistence & System Equalizer Delegation
 - **Verification:** Not run
 
-### Phase 7: Synchronized Lyrics & Ecosystem Features (`1232–1241`)
+### Phase 7: Synchronized Lyrics & Ecosystem Features (`1279–1288`)
 - [ ] **7.1** Multi-Format LRC Lyric Parser Engine & Embedded Tag Extractor
 - [ ] **7.2** Interactive Karaoke-Style Auto-Scroll Lyric UI
 - [ ] **7.3** Chromecast & Remote Media Receiver Integration
 - [ ] **7.4** Home Screen Widgets & Live Lock-Screen Cards
 - **Verification:** Not run
 
-### Phase 8: Performance Optimization, Edge Cases & Testing (`1242–1247`)
+### Phase 8: Performance Optimization, Edge Cases & Testing (`1289–1294`)
 - [ ] **8.1** Memory & Image Cache Tuning
 - [ ] **8.2** Edge Cases & Comprehensive Testing
 - **Verification:** Not run

@@ -370,15 +370,64 @@ Raw MediaPlayer gives no gapless support, no queue model, no built-in audio focu
 
 - **media3-common-ktx:** Kotlin helpers for Player events.
 
-**1.3 Build Configuration (Gradle Version** **Catalog)**
+**1.3 Build Configuration (Gradle Version Catalog)**
 
-Use a single libs.versions.toml so every dependency version is changed in one place. Targets: minSdk 26 (needed for notification channels and modern audio APIs with no compat code), targetSdk and compileSdk set to the latest stable API level installed in Android Studio, Java/Kotlin JVM target 17.
+Use a single `gradle/libs.versions.toml` so every dependency version is changed in one place. Targets: `minSdk = 26` (notification channels and modern audio APIs), `compileSdk = 37`, `targetSdk = 37`, Java/Kotlin JVM target 17, AGP `9.2.1` (built-in Kotlin `2.3.10`, so `org.jetbrains.kotlin.android` is not applied), KSP `2.3.6` (no `kapt`), and `allWarningsAsErrors = true`.
 
-` #  ``gradle``/``libs.versions.toml` `[versions]` `kotlin``  = "2.1.0" ` `agp``  = "8.7.3" ` `composeBom``  = "2025.01.00" ` `media3 = "1.11.1"` `room = "2.7.0"` `hilt = "2.52"` `datastore = "1.1.2"` `coil = "3.0.4"` `coroutines = "1.9.0"` `palette = "1.0.0"` `glance = "1.1.1"`  `[libraries]` ` media3-exoplayer = { module = "androidx.media3:media3-exoplayer",  ``version.ref``  = "media3" } ` ` media3-session = { module = "androidx.media3:media3-session",  ``version.ref``  = "media3" } ` ` media3-ui-compose = { module = "androidx.media3:media3-ui-compose",  ``version.ref``  = "media3" } ` ` media3-cast = { module = "androidx.media3:media3-cast",  ``version.ref``  = "media3" } ` `room-runtime = { module = "``androidx.room:room-runtime`` ",  ``version.ref``  = "room" } ` `room-``ktx``  = { module = " ``androidx.room:room-ktx`` ",  ``version.ref``  = "room" } ` `room-compiler = { module = "``androidx.room:room-compiler`` ",  ``version.ref``  = "room" } ` `datastore = { module = "``androidx.datastore:datastore`` ",  ``version.ref``  = "datastore" } ` ` coil-compose = { module = "io.coil-kt.coil3:coil-compose",  ``version.ref``  = "coil" } ` `hilt-android = { module = "``com.google.dagger:hilt-android`` ",  ``version.ref``  = "hilt" } ` `hilt-compiler = { module = "``com.google.dagger:hilt-android-compiler`` ",  ``version.ref``  = "hilt" } `
+```toml
+# gradle/libs.versions.toml
+[versions]
+agp = "9.2.1"
+kotlin = "2.3.10"
+ksp = "2.3.6"
+hilt = "2.60.1"
+hiltExt = "1.3.0"
+room = "2.8.5"
+composeBom = "2026.08.00"
+activityCompose = "1.11.0"
+coreKtx = "1.17.0"
+lifecycle = "2.9.4"
+datastore = "1.1.7"
+coil = "3.4.0"
+coroutines = "1.10.2"
+timber = "5.0.1"
+turbine = "1.2.1"
+ktlintPlugin = "15.0.1"
+detekt = "2.0.0-alpha.7"
+media3 = "1.11.1"   # added in Phase 2
+palette = "1.0.0"   # added in Phase 3
+glance = "1.1.1"    # added in Phase 7
+```
 
-*Note: all version numbers except media3 are working defaults. Before the first commit, let Android Studio's Version* *Catalog* */ dependency update suggestions bump them to the latest stable; the architecture below does not depend on exact versions.*
-
-`// app/``build.gradle.kts``  (essentials) ` `android {` `  namespace = "``com.amir.musicplayer``"` `  ``compileSdk``  = 35 ` `  ``defaultConfig``  {  ``minSdk``  = 26;  ``targetSdk``  = 35 } ` `  ``compileOptions``  { ` `    ``sourceCompatibility``  = JavaVersion.VERSION_17 ` `    ``targetCompatibility``  = JavaVersion.VERSION_17 ` `  }` `  ``kotlinOptions``  {  ``jvmTarget``  = "17" } ` `  ``buildFeatures``  { compose = true } ` `}` `dependencies {` `  implementation(platform(``libs.compose.bom``))` `  implementation(libs.media3.exoplayer)` `  implementation(libs.media3.session)` `  implementation(``libs.room.runtime``); implementation(``libs.room.ktx``)` `  ``ksp``(``libs.room.compiler`` )   // use KSP, not  ``kapt` `  implementation(``libs.hilt.android`` );  ``ksp``(``libs.hilt.compiler``)` `}`
+```kotlin
+// app/build.gradle.kts (essentials)
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
+    alias(libs.plugins.androidx.room)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
+}
+android {
+    namespace = "com.amir.musicplayer"
+    compileSdk = 37
+    defaultConfig { minSdk = 26; targetSdk = 37 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true; buildConfig = true }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
+    }
+}
+room { schemaDirectory("$projectDir/schemas") }
+```
 
 **1.4 Layered Architecture (Clean Architecture + MVVM + Unidirectional Data Flow)**
 
@@ -394,37 +443,49 @@ The app is split into three layers. Dependencies only point inward: UI depends o
 
 **1.5 Package / Module Layout**
 
-*Note: this is the single-module starting layout (everything* *inside :app). Section 0.8 shows the target multi-module structure. Mapping: data/ stays data/, domain/model becomes core/model, di/ stays in app/, playback/ stays playback/,* *ui/<feature> becomes feature/<feature>/ui,* *ui/theme and* *ui/components become core/designsystem. Follow this single-module layout first and split only when Section 0.8 says so.*
+*Note: this is the single-module starting layout (everything inside `:app`, Soul Play). Section 0.8 shows the target multi-module structure if split later.*
 
-`com.amir.musicplayer` ` ├─  ``MusicApp.kt``                  (@HiltAndroidApp)` ` ├─  ``MainActivity.kt``              (single-activity, Compose host)` ` ├─ di/                          (Hilt modules:  ``DatabaseModule`` ,  ``PlayerModule`` ,  ``DataStoreModule``)` `├─ data/` `│  ├─ local/``db``/                 (``AppDatabase``, dao/, entity/, relation/)` `│  ├─ local/``mediastore``/         (``MediaStoreScanner`` ,  ``AudioCursorMapper``)` `│  ├─ local/``prefs``/              (``SettingsDataStore`` ,  ``PlaybackStateDataStore``)` `│  └─ repository/               (``LibraryRepositoryImpl`` ,  ``PlaylistRepositoryImpl``)` `├─ domain/` `│  ├─ model/                    (Track, Album, Artist, Playlist)` `│  ├─ repository/               (interfaces)` ` │  └─  ``usecase``/` `├─ playback/` ` │  ├─  ``PlaybackService.kt``        (``MediaSessionService``  /  ``MediaLibraryService``)` ` │  ├─  ``PlayerController.kt``       (``MediaController``  wrapper for the UI) ` ` │  ├─  ``QueueManager.kt` ` │  └─  ``audiofx``/                  (``EqualizerController``)` ` └─  ``ui``/` `   ├─ theme/                    (``Color`` , Type, Shapes,  ``MotionScheme``)` `    ├─  ``nowplaying``/ library/ playlists/ equalizer/ lyrics/ settings/` `    └─ components/               (shared  ``composables``)`
+```text
+com.amir.musicplayer
+ ├─ MusicApp.kt                       (@HiltAndroidApp, SingletonImageLoader.Factory, StrictMode)
+ ├─ MainActivity.kt                   (single-activity Compose host)
+ ├─ di/                               (DispatcherModule, DatabaseModule, DataStoreModule, RepositoryModule, PlayerModule)
+ ├─ data/
+ │   ├─ local/db/                     (AppDatabase, dao/, entity/, mapper/, relation/)
+ │   ├─ local/mediastore/             (AudioTrackSource, MediaStoreAudioSource, AudioCursorMapper, MediaStoreScanner, MediaStoreObserver, LibrarySyncManager)
+ │   ├─ local/artwork/                (ArtworkLoader, AlbumArt, AlbumArtKeyer, AlbumArtFetcher)
+ │   ├─ local/prefs/                  (SettingsDataStore, PlaybackStateDataStore)
+ │   └─ repository/                   (RoomLibraryRepository, DataStoreSettingsRepository, RoomPlaylistRepository)
+ ├─ domain/
+ │   ├─ model/                        (Track, Album, Artist, Playlist, ScanState, Outcome, AppError)
+ │   ├─ repository/                   (LibraryRepository, SettingsRepository, LibrarySyncController, PlaylistRepository)
+ │   └─ usecase/                      (ObserveLibraryUseCase, RescanLibraryUseCase, ToggleFavoriteUseCase, ...)
+ ├─ playback/                         (Phase 2+: PlaybackService, PlayerController, QueueManager, audiofx/)
+ └─ ui/
+     ├─ theme/                        (Theme.kt, Color, Type, Shapes, MotionScheme)
+     ├─ permission/                   (PermissionGate, PermissionRationaleScreen, AudioPermissionState)
+     ├─ library/                      (LibraryScreen, LibraryRoute, LibraryViewModel, LibraryUiState)
+     └─ nowplaying/ playlists/ equalizer/ lyrics/ settings/ components/
+```
 
-**1.6** **AndroidManifest** **Essentials**
+**1.6 AndroidManifest Essentials**
 
-` <uses-permission  ``android:name``="``android.permission.READ_MEDIA_AUDIO``"/>` ` <uses-permission  ``android:name``="``android.permission.READ_EXTERNAL_STORAGE`` "  ``android:maxSdkVersion``="32"/>` ` <uses-permission  ``android:name``="``android.permission.FOREGROUND_SERVICE``"/>` `<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>` ` <uses-permission  ``android:name``="``android.permission.POST_NOTIFICATIONS``"/>` ` <uses-permission  ``android:name``="``android.permission.WAKE_LOCK``"/>`  ` <service  ``android:name``=".``playback.PlaybackService``"` `  ``android:exported``="true"` `  ``android:foregroundServiceType``="``mediaPlayback``">` `  <intent-filter>` `     <action  ``android:name``="androidx.media3.session.MediaSessionService"/>` `  </intent-filter>` `</service>`
-
-Why exported="true": system components (notification, Bluetooth, Assistant, Android Auto) bind to the service through the MediaSession intent filter. Validation of callers happens in MediaSession.Callback.onConnect (Phase 4).
+Phase 1 requests only `READ_MEDIA_AUDIO` and `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`). Playback permissions (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`) and the exported `PlaybackService` (`androidx.media3.session.MediaSessionService`) are added in Phases 2 and 4 when playback and notifications are implemented.
 
 **1.7 Dependency Injection with Hilt**
 
-- Singleton-scoped: AppDatabase, DAOs, DataStore, repositories, MediaStoreScanner.
-
-- The ExoPlayer instance is NOT a Hilt singleton shared with the UI. It is created and owned by PlaybackService (ServiceScoped) so its lifetime equals the service lifetime. The UI reaches it only via MediaController.
-
-- Dispatchers are injected through a qualifier (@IoDispatcher, @DefaultDispatcher) so tests can replace them with a TestDispatcher.
+- Singleton-scoped: `AppDatabase`, DAOs, `DataStore<Preferences>`, repositories, `MediaStoreScanner`, `MediaStoreObserver`, `LibrarySyncManager`, `ArtworkLoader`, and `@ApplicationScope`.
+- The `ExoPlayer` instance is NOT a Hilt singleton shared with the UI. It is created and owned by `PlaybackService` (`ServiceScoped`) so its lifetime equals the service lifetime. The UI reaches it only via `MediaController`.
+- Dispatchers are injected through qualifiers (`@IoDispatcher`, `@DefaultDispatcher`, `@MainDispatcher`) so tests can replace them with a `TestDispatcher`.
 
 **1.8 Cross-Cutting Conventions**
 
-- Coroutines: structured concurrency only. No GlobalScope. Repositories expose Flow; one-shot operations are suspend functions.
-
-- Error model: sealed interface Result / UiState.Error with a user-facing message resource ID, never raw exception messages.
-
+- Coroutines: structured concurrency only. No `GlobalScope`. Repositories expose `Flow`; one-shot operations are `suspend` functions.
+- Error model: `Outcome<T>` (`Success` / `Failure(AppError)`) and sealed UI states (`Loading` / `Ready`) with `@StringRes` error messages, never raw exception messages.
 - Logging: Timber, with a debug-only tree. Never log file paths or user library data in release builds.
-
-- Naming: Entities end with Entity, UI models with UiModel, DataStore keys in an object Keys.
-
-- Git: Conventional Commits (feat, fix, perf, refactor, test, docs), one atomic commit per bullet in the phase commit roadmaps.
-
-- Definition of Done for every phase: builds clean, unit tests green, no lint errors, manual test checklist for the phase executed on one API 26 device/emulator and one API 34+ device.
+- Naming: Entities end with `Entity`, UI models with `UiModel`, DataStore keys in `object Keys`, repository implementations named by behavior (`RoomLibraryRepository`, `DataStoreSettingsRepository`).
+- Git: Conventional Commits (`feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`), one atomic commit per bullet in the phase commit roadmaps.
+- Definition of Done for every phase: builds clean (`allWarningsAsErrors`, ktlint, Detekt, Android Lint), unit/instrumented tests green, manual test checklist executed on one API 26 device/emulator and one API 34+ device.
 
 **2. Feature Matrix & Complexity Mapping**
 
@@ -485,15 +546,15 @@ Why exported="true": system components (notification, Bluetooth, Assistant, Andr
 
 `data class Track(` `  ``val``  id: Long,            //  ``MediaStore``  _ID ` `  ``val``   ``uri``: String,         // content://media/external/audio/media/<id>` `  ``val``  title: String, ` `  ``val``   ``artistId`` : Long,  ``val``   ``artistName``: String,` `  ``val``   ``albumId`` : Long,  ``val``   ``albumTitle``: String,` `  ``val``   ``durationMs``: Long,` `  ``val``   ``trackNumber`` : Int,  ``val``   ``discNumber``: Int,` `  ``val``  year: Int, ` `  ``val``   ``mimeType``: String,` `  ``val``   ``sizeBytes``: Long,` `  ``val``   ``dateAddedSec`` : Long,  ``val``   ``dateModifiedSec``: Long,` `  ``val``   ``albumArtUri``: String, // content://media/external/audio/albumart/<albumId>` `  ``val``   ``isFavorite``: Boolean = false` `)`
 
-**P1-C  Room** **entities**
+**P1-C Room entities**
 
-`@Entity(tableName = "tracks",` `  indices = [Index("``albumId``"), Index("``artistId``"), Index("title"), Index("``dateModifiedSec``")])` ` data class  ``TrackEntity``(` `   @PrimaryKey  ``val``  id: Long,   // reuse  ``MediaStore``  _ID so sync is an  ``upsert``  by key ` `  ``val``   ``uri`` : String,  ``val``  title: String, ` `  ``val``   ``artistId`` : Long,  ``val``   ``artistName``: String,` `  ``val``   ``albumId`` : Long,  ``val``   ``albumTitle``: String,` `  ``val``   ``durationMs`` : Long,  ``val``   ``trackNumber`` : Int,  ``val``   ``discNumber``: Int,` `  ``val``  year: Int,  ``val``   ``mimeType`` : String,  ``val``   ``sizeBytes``: Long,` `  ``val``   ``dateAddedSec`` : Long,  ``val``   ``dateModifiedSec``: Long,` `  ``val``   ``isFavorite``: Boolean = false,   // owned by app, NEVER overwritten by scans` `  ``val``   ``lastSeenScanId``: Long = 0       // used to detect deleted files` `)`  `@Entity(tableName = "albums")` ` data class  ``AlbumEntity`` (@PrimaryKey  ``val``  id: Long,  ``val``  title: String, ` `  ``val``   ``artistName`` : String,  ``val``   ``trackCount`` : Int,  ``val``   ``firstYear``: Int)`  `@Entity(tableName = "artists")` ` data class  ``ArtistEntity`` (@PrimaryKey  ``val``  id: Long,  ``val``  name: String, ` `  ``val``   ``trackCount`` : Int,  ``val``   ``albumCount``: Int)`
+`TrackEntity` stores MediaStore metadata (`@PrimaryKey val id: Long`, `uri`, `title`, `artistId`, `artistName`, `albumId`, `albumTitle`, `durationMs`, `trackNumber`, `discNumber`, `year`, `mimeType`, `sizeBytes`, `dateAddedSec`, `dateModifiedSec`, `lastSeenScanId`). `AlbumEntity` includes `sampleTrackUri` alongside `id`, `title`, `artistName`, `trackCount`, and `firstYear`. `ArtistEntity` holds `id`, `name`, `trackCount`, and `albumCount`.
 
-**Critical rule:** isFavorite lives on the track row but the scan sync must use an update-by-columns query (or a separate FavoriteEntity table) so a re-scan never resets user data. Recommended: a separate table favorites(trackId PRIMARY KEY, addedAt) joined at query time. This also survives a track row being deleted and re-created when the file reappears.
+**Implemented favorites schema:** User favorite state lives in a separate `FavoriteEntity(trackId PRIMARY KEY, addedAtEpochMs)` table (`favorites`) joined at query time via `TrackWithFavorite` (`LEFT JOIN favorites ON tracks.id = favorites.trackId`). This guarantees rescans and temporary file removals never overwrite favorite state.
 
-**P1-D**  **MediaStore** **query**
+**P1-D MediaStore query**
 
-`val``  collection =  ``MediaStore.Audio.Media.getContentUri``(``MediaStore.VOLUME_EXTERNAL``)` `val``  projection =  ``arrayOf``(` `  ``Media._ID`` ,  ``Media.TITLE`` ,  ``Media.ARTIST_ID`` ,  ``Media.ARTIST`` ,  ``Media.ALBUM_ID`` ,  ``Media.ALBUM``,` `  ``Media.DURATION`` ,  ``Media.TRACK`` ,  ``Media.YEAR`` ,  ``Media.MIME_TYPE`` ,  ``Media.SIZE``,` `  ``Media.DATE_ADDED`` ,  ``Media.DATE_MODIFIED`` ,  ``Media.DISPLAY_NAME``)` `val``  selection = "${ ``Media.IS_MUSIC``} != 0 AND ${``Media.DURATION``} >= ?"` `val``   ``args``  =  ``arrayOf``(``minDurationMs.toString``())   // default 30_000, user-configurable` `val``  sort = "${ ``Media.TITLE``} COLLATE NOCASE ASC"`
+On API 29+ (`Build.VERSION_CODES.Q`), query `MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)`; on API 26–28, use `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI` to avoid `NoSuchMethodError` / Lint `InlinedApi`. Projection, selection (`IS_MUSIC != 0 AND DURATION >= ?`), MIME validation (`audio/*` or `application/ogg`), disc/track decoding, and blank-tag fallbacks live in `AudioCursorMapper` (mapped via `MediaStoreAudioSource` implementing `AudioTrackSource`).
 
 - **Paging:** do NOT page. A library of tens of thousands of rows is read in one query and written to Room in one transaction; the UI pages from Room, not from MediaStore. If a query ever has to be limited, use the Bundle overload of ContentResolver.query() with QUERY_ARG_SQL_SELECTION, QUERY_ARG_SQL_SELECTION_ARGS, QUERY_ARG_SQL_SORT_ORDER, QUERY_ARG_LIMIT and QUERY_ARG_OFFSET (API 26+).
 
@@ -537,17 +598,9 @@ Default decision: do not page MediaStore. This section exists so nobody has to g
 
 `val``   ``discTag``  = if ( ``Build.VERSION.SDK_INT``  >= 30) ` `  c.getString(iDisc)``?.substringBefore``('/')``?.trim``()``?.toIntOrNull``() else null` `val``  disc =  ``discTag``  ? ``: if (raw >= 1000) raw / 1000 else 1` `val``  track = if (raw >= 1000) raw % 1000 else raw `
 
-**P1-D.5  Album** **art loader and Coil integration (reference code)**
+**P1-D.5 Album art loader and Coil integration**
 
-The loader returns a Bitmap using the fallback order from the Album art bullet. Coil is told to use it by registering a custom Keyer (so the cache key is the albumId) and a custom Fetcher for the model type AlbumArt. The Coil 3 interface names are shown; check them against the Coil version in the catalog when implementing.
-
-` data class  ``AlbumArt``(``val``   ``albumId`` : Long,  ``val``   ``trackUri`` : Uri,  ``val``   ``albumTitle``: String)`  ` class  ``ArtworkLoader``  @Inject  ``constructor(`` @ApplicationContext private  ``val``   ``ctx``: Context) {` `   suspend fun  ``load(`` a:  ``AlbumArt`` ,  ``sizePx`` : Int): Bitmap? =  ``withContext``(Dispatchers.IO) {` `    // 1) system thumbnail (API 29+)` `    if (``Build.VERSION.SDK_INT``  >= 29) { ` `      ``runCatching``  {  ``ctx.contentResolver.loadThumbnail``(``a.trackUri``, Size(``sizePx`` ,  ``sizePx``), null) }` `        .``getOrNull`` ()?.let {  ``return@withContext``  it } ` `    }` `    // 2) embedded picture` `    ``runCatching``  { ` `      ``MediaMetadataRetriever``().use { r ->` `        ``r.setDataSource``(``ctx`` ,  ``a.trackUri``)` `        r.``embeddedPicture``?.let { bytes ->` `          ``val``  o =  ``BitmapFactory.Options`` ().apply {  ``inJustDecodeBounds``  = true } ` `          ``BitmapFactory.decodeByteArray`` (bytes, 0,  ``bytes.size``, o)` `          ``o.inSampleSize``  =  ``maxOf`` (1,  ``minOf``(``o.outWidth`` ,  ``o.outHeight`` ) /  ``sizePx``)` `          ``o.inJustDecodeBounds``  = false ` `          ``BitmapFactory.decodeByteArray`` (bytes, 0,  ``bytes.size``, o)` `        }` `      }` `    }.``getOrNull``()   // null falls through to the placeholder` `  }` `}`  ` // Coil 3 wiring (registered once in the  ``ImageLoader``  builder) ` ` class  ``AlbumArtKeyer``  : Keyer< ``AlbumArt`` > { override fun key(data:  ``AlbumArt``, options: Options) = "album:${``data.albumId``}" }`  ` class  ``AlbumArtFetcher`` (private  ``val``  data:  ``AlbumArt`` , private  ``val``  loader:  ``ArtworkLoader``,` `                       private  ``val``  options: Options) : Fetcher { ` `   override suspend fun fetch():  ``FetchResult``? {` `    ``val``  bmp =  ``loader.load``(data, 512``) ?``: return null      // null => Coil shows the error/placeholder painter` `     return  ``ImageFetchResult``(``bmp.asImage`` (),  ``isSampled``  = true,  ``dataSource``  =  ``DataSource.DISK``)` `  }` `   class  ``Factory(`` private  ``val``  loader:  ``ArtworkLoader``) :``   ``Fetcher.Factory``<``AlbumArt``> {` `     override fun  ``create(`` data:  ``AlbumArt`` , options: Options,  ``imageLoader`` :  ``ImageLoader`` ) =  ``AlbumArtFetcher``(``data, loader, options)` `  }` `}`
-
-- Placeholder (step 4): pass a placeholder/error painter to AsyncImage that draws the first letter of albumTitle on a colour derived from albumId.hashCode(). Coil shows it whenever the fetcher returns null.
-
-- Request the 512 px size for the UI and 128 px for theme extraction; Coil keeps them as separate memory-cache entries because the size is part of the request.
-
-- Because the Keyer uses albumId, every track of the same album shares one cached image. If per-track embedded art must be supported, change the key to "track:" + trackId and accept the larger cache.
+`AlbumArt(val albumId: Long, val trackUri: String, val albumTitle: String)` is handled by `ArtworkLoader` (`data/local/artwork/ArtworkLoader.kt`), `AlbumArtKeyer`, and `AlbumArtFetcher`, registered on `MusicApp`'s `SingletonImageLoader.Factory`. `ArtworkLoader` uses `contentResolver.loadThumbnail(trackUri.toUri(), ...)` on API 29+ and falls back to `MediaMetadataRetriever` with explicit `retriever.release()` in `finally` (required on API 26–28 because `MediaMetadataRetriever` implemented `AutoCloseable` only in API 29). When `fetch()` returns `null`, `LibraryScreen`'s `AlbumThumbnail` shows a first-letter placeholder tinted from `MaterialTheme.colorScheme` containers indexed by `albumId.hashCode()`.
 
 **P1-E  Scanner** **and incremental sync algorithm**
 
@@ -591,13 +644,11 @@ The loader returns a Bitmap using the fallback order from the Album art bullet. 
 
 ` @Dao interface  ``TrackDao``  { ` `   @Query("SELECT * FROM tracks ORDER BY title COLLATE NOCASE") fun  ``observeAll``(): Flow<List<``TrackEntity``>>` `   @Query("SELECT * FROM tracks WHERE  ``albumId``  = : ``albumId``  ORDER BY  ``discNumber`` ,  ``trackNumber``")` `   fun  ``observeByAlbum``(``albumId``: Long): Flow<List<``TrackEntity``>>` `   @Query("SELECT id,  ``dateModifiedSec``  FROM tracks") suspend fun  ``idsWithModified``(): List<``IdModified``>` `   @Upsert suspend fun  ``upsertAll``(items: List<``TrackEntity``>)` `   @Query("UPDATE tracks SET  ``lastSeenScanId``  = : ``scanId``  WHERE id IN (:ids)") ` `   suspend fun  ``touchSeen`` (ids: List<Long>,  ``scanId``: Long)` `   @Query("DELETE FROM tracks WHERE  ``lastSeenScanId``  != : ``scanId`` ") suspend fun  ``deleteNotSeen``(``scanId``: Long)` `   @Query("SELECT * FROM tracks WHERE title LIKE '%' || :q || '%' OR  ``artistName``  LIKE '%' || :q || '%' LIMIT 100") ` `  fun search(q: String): Flow<List<``TrackEntity``>>` `}`
 
-**P1-H**  **ViewModel** **and temporary UI**
+**P1-H ViewModel and temporary UI**
 
-- LibraryViewModel combines trackDao.observeAll() with scanner.state into LibraryUiState(tracks, isScanning, error) using combine and stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initial).
-
-- Temporary UI: LazyColumn with key = { it.id } showing title, artist and formatted duration. Styling is deferred to Phase 3.
-
-- Empty state: when permission is granted and the list is empty after a scan, show "No music found" with a rescan button and the current minimum-duration filter.
+- `LibraryViewModel` combines `ObserveLibraryUseCase` streams (`tracks`, `albums`, `artists`, `scanState`), `SettingsRepository.observeMinDurationMs()`, selected `LibraryTab`, and transient action errors into sealed `LibraryUiState` (`Loading` / `Ready` with `ScanBannerState`) via `stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState.Loading)`.
+- Temporary UI (`LibraryScreen`): plain Material 3 `Songs`, `Albums`, and `Artists` tabs backed by `LazyColumn(key = { it.id })` with Coil `AlbumThumbnail` placeholders, a rescan action, and a favorite toggle button on track rows.
+- Empty state: when permission is granted and the current tab is empty after a scan, shows "No music found", the current minimum duration filter (`SettingsDataStore`, default `30 s`), and a rescan button.
 
 **P1-I  Edge** **cases to handle in this phase**
 
@@ -613,15 +664,11 @@ The loader returns a Bitmap using the fallback order from the Album art bullet. 
 
 - Corrupt rows (null title, duration 0): skipped or normalised, never crash the scan.
 
-**P1-J  Test** **plan**
+**P1-J Test plan**
 
-- Unit: cursor-to-entity mapper (disc/track decoding, unknown artist, blank title).
-
-- Instrumented Room tests with an in-memory database: upsert idempotency, deleteNotSeen, album aggregation, favorites survive a rescan.
-
-- Fake MediaStore source (interface) so the sync algorithm can be tested with 3 scan snapshots: initial, one file added, one file removed, one file modified.
-
-- Manual: push 5 sample mp3 files with adb push, trigger MediaScannerConnection, confirm they appear within 2-3 seconds without restarting the app.
+- Unit: `AudioCursorMapperTest` (disc/track decoding, unknown artist, blank title, duration/MIME filtering) and `LibraryViewModelTest` (Turbine + fakes). Note: JVM unit tests use backtick sentence names; `androidTest` methods use camelCase identifiers because DEX `< 040` (`minSdk = 26`) disallows spaces in method names.
+- Instrumented Room & sync tests (`AppDatabaseTest`, `MediaStoreScannerTest`) with an in-memory database and `FakeAudioTrackSource`: upsert idempotency, 500-ID `touchSeen` chunking, `deleteNotSeen`, album/artist aggregation, favorites surviving rescans/deletions, 3 scan snapshots, and `SecurityException` handling.
+- Manual: push 5 sample mp3 files with `adb push`, trigger `MediaScannerConnection`, confirm they appear within 2–3 seconds without restarting the app.
 
 **P1-K  Atomic** **commit roadmap for Phase 1**
 
