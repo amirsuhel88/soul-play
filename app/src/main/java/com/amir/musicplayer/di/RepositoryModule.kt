@@ -1,0 +1,35 @@
+package com.amir.musicplayer.di
+
+import com.amir.musicplayer.data.local.mediastore.AudioTrackSource
+import com.amir.musicplayer.data.local.mediastore.LibrarySyncManager
+import com.amir.musicplayer.data.local.mediastore.MediaStoreAudioSource
+import com.amir.musicplayer.data.repository.DataStoreSettingsRepository
+import com.amir.musicplayer.data.repository.RoomLibraryRepository
+import com.amir.musicplayer.domain.repository.LibraryRepository
+import com.amir.musicplayer.domain.repository.LibrarySyncController
+import com.amir.musicplayer.domain.repository.SettingsRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds
+    @Singleton
+    abstract fun bindAudioTrackSource(impl: MediaStoreAudioSource): AudioTrackSource
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryRepository(impl: RoomLibraryRepository): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLibrarySyncController(impl: LibrarySyncManager): LibrarySyncController
+}
