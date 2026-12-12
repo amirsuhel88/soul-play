@@ -55,10 +55,10 @@ private val TWO_COLUMN_MIN_X = 24.dp
 fun MorphingArtwork(
     art: AlbumArt?,
     fractionProvider: () -> Float,
+    modifier: Modifier = Modifier,
     expandedMaxSize: Dp = EXPANDED_ART_MAX_SIZE,
     expandedTopOffset: Dp = EXPANDED_ART_TOP_Y,
     twoColumnMode: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val request =

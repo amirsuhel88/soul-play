@@ -1,0 +1,91 @@
+package com.amir.musicplayer.ui.nowplaying
+
+import app.cash.turbine.test
+import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
+import com.amir.musicplayer.playback.PcmSpectrumBridge
+import com.amir.musicplayer.playback.PositionState
+import com.amir.musicplayer.playback.RepeatMode
+import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakePlayerController
+import com.amir.musicplayer.testing.FakeSettingsRepository
+import com.amir.musicplayer.testing.MainDispatcherRule
+import com.amir.musicplayer.testing.aTrack
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class NowPlayingViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `exposes separate ui and seek flows and delegates transport actions`() =
+        runTest {
+            val track1 = aTrack(id = 1L, title = "Aurora", durationMs = 200_000L, isFavorite = false)
+            val track2 = aTrack(id = 2L, title = "Solstice", durationMs = 180_000L, isFavorite = true)
+            val repo = FakeLibraryRepository().apply { tracksFlow.value = listOf(track1, track2) }
+            val player = FakePlayerController()
+            val settings = FakeSettingsRepository()
+            val vm =
+                NowPlayingViewModel(
+                    player = player,
+                    toggleFavorite = ToggleFavoriteUseCase(repo),
+                    spectrumBridge = PcmSpectrumBridge(),
+                    settingsRepository = settings,
+                )
+
+            vm.ui.test {
+                val initial = awaitItem()
+                assertFalse(initial.hasTrack)
+
+                player.play(listOf(track1, track2), startIndex = 0)
+                val playing = expectMostRecentItem()
+                assertTrue(playing.hasTrack)
+                assertEquals("Aurora", playing.title)
+                assertEquals(2, playing.queue.size)
+                assertTrue(playing.isPlaying)
+
+                vm.onPlayPause()
+                assertEquals(1, player.togglePlayPauseCalls)
+                assertFalse(expectMostRecentItem().isPlaying)
+
+                vm.onCycleRepeatMode()
+                assertEquals(RepeatMode.All, expectMostRecentItem().repeatMode)
+
+                vm.onToggleShuffle()
+                assertTrue(expectMostRecentItem().shuffleEnabled)
+
+                vm.onSelectQueueTrack(1)
+                val second = expectMostRecentItem()
+                assertEquals("Solstice", second.title)
+
+                vm.onNext()
+                assertEquals(1, player.nextCalls)
+                vm.onPrevious()
+                assertEquals(1, player.previousCalls)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            vm.seek.test {
+                player.positionFlow.value = PositionState(positionMs = 60_000L, durationMs = 200_000L)
+                val updatedSeek = expectMostRecentItem()
+                assertEquals("1:00", updatedSeek.positionText)
+                assertEquals("3:20", updatedSeek.durationText)
+                assertEquals(0.3f, updatedSeek.fraction, 0.01f)
+
+                vm.onSeekFinished(0.5f)
+                assertEquals(100_000L, player.lastSeekMs)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+}

@@ -41,6 +41,7 @@ private val VISUALIZER_HEIGHT = 88.dp
 private const val NANOS_PER_SECOND = 1_000_000_000f
 private const val SMOOTHING_ATTACK = 0.24f
 private const val IDLE_DECAY_TARGET = 0.04f
+private const val IDLE_SETTLE_EPSILON = 0.002f
 private const val UNPLAYED_ALPHA = 0.26f
 private const val MIRROR_AMPLITUDE_RATIO = 0.35f
 private const val SCRUB_LINE_WIDTH_PX = 3f
@@ -87,7 +88,7 @@ fun AudioWaveformVisualizer(
     val displayedFraction = if (isDragging && hasDuration) dragFraction else seek.fraction
 
     val gestureModifier =
-        rememberWaveformSeekModifier(
+        Modifier.waveformSeekGesture(
             enabled = interactive && hasDuration,
             onDragStart = { fraction ->
                 isDragging = true
@@ -147,7 +148,8 @@ private fun rememberVisualizerFrameTick(
 
     LaunchedEffect(isPlaying, trackSeed) {
         val startNanos = withFrameNanos { it }
-        while (true) {
+        var settled = false
+        while (!settled) {
             withFrameNanos { nowNanos ->
                 val elapsedSec = (nowNanos - startNanos) / NANOS_PER_SECOND
                 val hasLivePcm = currentIsPlaying && currentReadBands(targetBands)
@@ -162,17 +164,23 @@ private fun rememberVisualizerFrameTick(
                         targetBands.fill(IDLE_DECAY_TARGET)
                     }
                 }
+                var maxDelta = 0f
                 for (i in 0 until VISUALIZER_BAND_COUNT) {
-                    displayBands[i] += (targetBands[i] - displayBands[i]) * SMOOTHING_ATTACK
+                    val delta = (targetBands[i] - displayBands[i]) * SMOOTHING_ATTACK
+                    displayBands[i] += delta
+                    maxDelta = maxOf(maxDelta, kotlin.math.abs(delta))
                 }
                 frameTickNanos = nowNanos
+                if (!currentIsPlaying && maxDelta < IDLE_SETTLE_EPSILON) {
+                    settled = true
+                }
             }
         }
     }
     return frameTickNanos
 }
 
-private fun rememberWaveformSeekModifier(
+private fun Modifier.waveformSeekGesture(
     enabled: Boolean,
     onDragStart: (Float) -> Unit,
     onDragUpdate: (Float) -> Unit,
@@ -180,8 +188,8 @@ private fun rememberWaveformSeekModifier(
     onDragCancel: () -> Unit,
     onTapSeek: (Float) -> Unit,
 ): Modifier {
-    if (!enabled) return Modifier
-    return Modifier
+    if (!enabled) return this
+    return this
         .pointerInput(Unit) {
             detectTapGestures { offset ->
                 onTapSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
