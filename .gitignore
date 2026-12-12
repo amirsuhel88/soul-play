@@ -1,0 +1,28 @@
+# Gradle / Build
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE / Editors
+.idea/
+*.iml
+*.swp
+.*.swp
+.DS_Store
+
+# Signing / Secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Sample personal media
+*.mp3
+*.flac
+*.wav
+*.ogg
+*.m4a
