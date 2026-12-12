@@ -8,6 +8,10 @@
     <string name="permission_permanently_denied_message">Audio permission was denied. Enable audio access in system settings so Soul Play can scan your local music.</string>
     <string name="permission_grant_button">Grant access</string>
     <string name="permission_open_settings_button">Open settings</string>
+    <string name="notification_permission_title">Playback notifications</string>
+    <string name="notification_permission_rationale_message">Needed to show playback controls</string>
+    <string name="notification_permission_allow">Allow</string>
+    <string name="notification_permission_not_now">Not now</string>
 
     <!-- Library & navigation (Phase 3) -->
     <string name="library_title">Soul Play</string>
@@ -101,6 +105,9 @@
     <string name="settings_section_playback">Playback</string>
     <string name="settings_audio_offload">Hardware audio offload</string>
     <string name="settings_audio_offload_desc">Save battery on supported formats (pauses live PCM FFT)</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_enabled_desc">Playback controls enabled — tap to manage in system settings</string>
+    <string name="settings_notifications_disabled_desc">Playback controls hidden — tap to enable in system settings</string>
     <string name="settings_battery_help_title">Background playback &amp; battery</string>
     <string name="settings_battery_help_desc">How to keep music playing if your device stops background apps</string>
     <string name="settings_battery_help_body">Soul Play runs a foreground media service so playback continues with the screen off. If your device still stops music in the background, open system battery settings and set Soul Play to Unrestricted or Exempt.</string>

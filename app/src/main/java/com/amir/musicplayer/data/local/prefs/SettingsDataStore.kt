@@ -72,6 +72,10 @@ class SettingsDataStore
         val foregroundServiceRestricted: Flow<Boolean> =
             safeData.map { prefs -> prefs[Keys.FOREGROUND_SERVICE_RESTRICTED] ?: false }
 
+        /** Emits whether the post-notifications permission rationale has already been shown. */
+        val notificationPromptShown: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false }
+
         /** Persists a new minimum track duration threshold in milliseconds. */
         suspend fun setMinDurationMs(durationMs: Long) {
             require(durationMs >= 0L) { "Minimum duration must be non-negative" }
@@ -129,6 +133,13 @@ class SettingsDataStore
             }
         }
 
+        /** Persists whether the notification permission prompt has been shown once. */
+        suspend fun setNotificationPromptShown(shown: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.NOTIFICATION_PROMPT_SHOWN] = shown
+            }
+        }
+
         object Keys {
             val MIN_DURATION_MS = longPreferencesKey("min_duration_ms")
             val AUDIO_OFFLOAD_ENABLED = booleanPreferencesKey("audio_offload_enabled")
@@ -138,6 +149,7 @@ class SettingsDataStore
             val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
             val LAST_THEME_SEED = intPreferencesKey("last_theme_seed")
             val FOREGROUND_SERVICE_RESTRICTED = booleanPreferencesKey("foreground_service_restricted")
+            val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
         }
 
         companion object {

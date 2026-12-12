@@ -144,11 +144,18 @@ class FakeSettingsRepository(
 
 class FakePlaybackServiceNoticeStore : PlaybackServiceNoticeStore {
     val foregroundServiceRestrictedFlow = MutableStateFlow(false)
+    val notificationPromptShownFlow = MutableStateFlow(false)
 
     override fun observeForegroundServiceRestricted(): Flow<Boolean> = foregroundServiceRestrictedFlow
 
     override suspend fun setForegroundServiceRestricted(restricted: Boolean) {
         foregroundServiceRestrictedFlow.value = restricted
+    }
+
+    override fun observeNotificationPromptShown(): Flow<Boolean> = notificationPromptShownFlow
+
+    override suspend fun setNotificationPromptShown(shown: Boolean) {
+        notificationPromptShownFlow.value = shown
     }
 }
 

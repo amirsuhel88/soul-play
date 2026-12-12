@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +50,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.BuildConfig
 import com.amir.musicplayer.R
 import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.ui.permission.hasNotificationPermission
+import com.amir.musicplayer.ui.permission.openNotificationSettings
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
 
 private val MIN_DURATION_OPTIONS_SEC = listOf(0, 15, 30, 60)
@@ -101,6 +107,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showBatteryHelpDialog by remember { mutableStateOf(false) }
+    val notificationsEnabled = rememberNotificationPermissionStatus(context)
 
     if (showBatteryHelpDialog) {
         BatteryOptimizationHelpDialog(
@@ -134,7 +141,9 @@ fun SettingsScreen(
             item(key = "section_playback") {
                 PlaybackSettingsSection(
                     audioOffloadEnabled = uiState.audioOffloadEnabled,
+                    notificationsEnabled = notificationsEnabled,
                     onAudioOffloadChanged = onAudioOffloadChanged,
+                    onOpenNotifications = { context.openNotificationSettings() },
                     onOpenBatteryHelp = { showBatteryHelpDialog = true },
                 )
             }
@@ -156,6 +165,24 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun rememberNotificationPermissionStatus(context: Context): Boolean {
+    var notificationsEnabled by remember { mutableStateOf(context.hasNotificationPermission()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    notificationsEnabled = context.hasNotificationPermission()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return notificationsEnabled
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -202,7 +229,9 @@ private fun ThemeSettingsSection(
 @Composable
 private fun PlaybackSettingsSection(
     audioOffloadEnabled: Boolean,
+    notificationsEnabled: Boolean,
     onAudioOffloadChanged: (Boolean) -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
 ) {
     SectionHeader(title = stringResource(R.string.settings_section_playback))
@@ -211,6 +240,22 @@ private fun PlaybackSettingsSection(
         subtitle = stringResource(R.string.settings_audio_offload_desc),
         checked = audioOffloadEnabled,
         onCheckedChange = onAudioOffloadChanged,
+    )
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onOpenNotifications),
+        headlineContent = { Text(text = stringResource(R.string.settings_notifications_title)) },
+        supportingContent = {
+            Text(
+                text =
+                    stringResource(
+                        if (notificationsEnabled) {
+                            R.string.settings_notifications_enabled_desc
+                        } else {
+                            R.string.settings_notifications_disabled_desc
+                        },
+                    ),
+            )
+        },
     )
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onOpenBatteryHelp),

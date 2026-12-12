@@ -20,4 +20,10 @@ class DataStorePlaybackServiceNoticeStore
         override suspend fun setForegroundServiceRestricted(restricted: Boolean) {
             settingsDataStore.setForegroundServiceRestricted(restricted)
         }
+
+        override fun observeNotificationPromptShown(): Flow<Boolean> = settingsDataStore.notificationPromptShown
+
+        override suspend fun setNotificationPromptShown(shown: Boolean) {
+            settingsDataStore.setNotificationPromptShown(shown)
+        }
     }

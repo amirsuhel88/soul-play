@@ -40,6 +40,7 @@ import com.amir.musicplayer.ui.detail.ArtistDetailRoute
 import com.amir.musicplayer.ui.library.LibraryRoute
 import com.amir.musicplayer.ui.library.LibraryViewModel
 import com.amir.musicplayer.ui.nowplaying.NowPlayingSheet
+import com.amir.musicplayer.ui.permission.NotificationPermissionEffect
 import com.amir.musicplayer.ui.settings.SettingsRoute
 import com.amir.musicplayer.ui.theme.NowPlayingTheme
 import com.amir.musicplayer.ui.theme.ThemeUiState
@@ -62,6 +63,13 @@ fun AppRoot(
     val scope = rememberCoroutineScope()
     val currentTrack by libraryViewModel.currentTrack.collectAsStateWithLifecycle()
     val playbackState by libraryViewModel.playbackState.collectAsStateWithLifecycle()
+    val notificationPromptShown by libraryViewModel.notificationPromptShown.collectAsStateWithLifecycle()
+
+    NotificationPermissionEffect(
+        isPlaybackStarted = playbackState.isPlaying || playbackState.playWhenReady,
+        promptAlreadyShown = notificationPromptShown,
+        onPromptHandled = libraryViewModel::onNotificationPermissionPromptHandled,
+    )
 
     LaunchedEffect(libraryViewModel, resources) {
         libraryViewModel.playbackErrorEvents.collect { messageRes ->

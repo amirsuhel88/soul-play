@@ -66,6 +66,16 @@ class LibraryViewModel
         val foregroundServiceRestrictedEvents: Flow<Int> =
             _foregroundServiceRestrictedEvents.receiveAsFlow()
 
+        /** Emits `true` after the first-playback notification permission prompt has been handled. */
+        val notificationPromptShown: StateFlow<Boolean> =
+            serviceNoticeStore
+                .observeNotificationPromptShown()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(STATE_SUBSCRIPTION_TIMEOUT_MS),
+                    initialValue = true,
+                )
+
         /** Current playback state exposed by [PlayerController]. */
         val playbackState: StateFlow<PlaybackState> = playerController.state
 
@@ -178,6 +188,13 @@ class LibraryViewModel
         fun onPermissionGranted() {
             transientError.value = null
             syncController.startIfNeeded()
+        }
+
+        /** Records that the first-playback notification permission prompt has been shown. */
+        fun onNotificationPermissionPromptHandled() {
+            viewModelScope.launch {
+                serviceNoticeStore.setNotificationPromptShown(true)
+            }
         }
 
         /** Switches the visible tab in the library screen. */
