@@ -1,0 +1,81 @@
+package com.amir.musicplayer.data.local.db.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import com.amir.musicplayer.data.local.db.entity.IdModified
+import com.amir.musicplayer.data.local.db.entity.TrackEntity
+import com.amir.musicplayer.data.local.db.entity.TrackWithFavorite
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Room DAO for track queries and incremental MediaStore synchronization writes.
+ */
+@Dao
+interface TrackDao {
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
+        ORDER BY tracks.title COLLATE NOCASE ASC
+        """,
+    )
+    fun observeAll(): Flow<List<TrackWithFavorite>>
+
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.albumId = :albumId
+        ORDER BY tracks.discNumber ASC, tracks.trackNumber ASC
+        """,
+    )
+    fun observeByAlbum(albumId: Long): Flow<List<TrackWithFavorite>>
+
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.title LIKE '%' || :query || '%'
+           OR tracks.artistName LIKE '%' || :query || '%'
+        ORDER BY tracks.title COLLATE NOCASE ASC
+        LIMIT 100
+        """,
+    )
+    fun search(query: String): Flow<List<TrackWithFavorite>>
+
+    @Query("SELECT id, dateModifiedSec FROM tracks")
+    suspend fun idsWithModified(): List<IdModified>
+
+    @Upsert
+    suspend fun upsertAll(items: List<TrackEntity>)
+
+    @Query("UPDATE tracks SET lastSeenScanId = :scanId WHERE id IN (:ids)")
+    suspend fun touchSeenChunk(
+        ids: List<Long>,
+        scanId: Long,
+    )
+
+    /**
+     * Marks unchanged [ids] as seen in [scanId] while staying well under SQLite's 999 bind limit.
+     */
+    suspend fun touchSeen(
+        ids: List<Long>,
+        scanId: Long,
+    ) {
+        if (ids.isEmpty()) return
+        ids.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+            touchSeenChunk(ids = chunk, scanId = scanId)
+        }
+    }
+
+    @Query("DELETE FROM tracks WHERE lastSeenScanId != :scanId")
+    suspend fun deleteNotSeen(scanId: Long)
+
+    private companion object {
+        const val SQLITE_BIND_CHUNK_SIZE = 500
+    }
+}
