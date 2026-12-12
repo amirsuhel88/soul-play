@@ -1,0 +1,185 @@
+package com.amir.musicplayer.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import com.amir.musicplayer.MainActivity
+import com.amir.musicplayer.di.MainDispatcher
+import com.amir.musicplayer.domain.repository.LibraryRepository
+import com.amir.musicplayer.domain.repository.SettingsRepository
+import com.amir.musicplayer.playback.PlaybackErrorSkipPolicy.ErrorAction
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/**
+ * Foreground [MediaSessionService] that owns [ExoPlayer] and the system [MediaSession].
+ */
+@AndroidEntryPoint
+class PlaybackService : MediaSessionService() {
+    @Inject
+    lateinit var sessionCallback: PlaybackSessionCallback
+
+    @Inject
+    lateinit var exoPlayerFactory: ExoPlayerFactory
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var libraryRepository: LibraryRepository
+
+    @Inject
+    @MainDispatcher
+    lateinit var mainDispatcher: CoroutineDispatcher
+
+    private var session: MediaSession? = null
+    private var serviceScope: CoroutineScope? = null
+    private val errorSkipPolicy = PlaybackErrorSkipPolicy()
+
+    override fun onCreate() {
+        super.onCreate()
+        val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        serviceScope = scope
+
+        val player =
+            exoPlayerFactory.create(
+                context = this,
+                audioOffloadEnabled = true,
+            )
+        player.addListener(createErrorSkipListener(player = player, scope = scope))
+
+        scope.launch {
+            settingsRepository
+                .observeAudioOffloadEnabled()
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    exoPlayerFactory.applyAudioOffloadPreference(player = player, enabled = enabled)
+                }
+        }
+
+        session =
+            MediaSession
+                .Builder(this, player)
+                .setCallback(sessionCallback)
+                .setSessionActivity(mainActivityPendingIntent())
+                .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onDestroy() {
+        serviceScope?.cancel()
+        serviceScope = null
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        super.onDestroy()
+    }
+
+    private fun mainActivityPendingIntent(): PendingIntent {
+        val intent =
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+        return PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun createErrorSkipListener(
+        player: ExoPlayer,
+        scope: CoroutineScope,
+    ): Player.Listener =
+        object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    errorSkipPolicy.onPlaybackHealthy()
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    errorSkipPolicy.onPlaybackHealthy()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val badId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                Timber.w(error, "Playback error code=%d trackId=%s", error.errorCode, badId)
+
+                when (
+                    val action =
+                        errorSkipPolicy.onPlayerError(
+                            errorCode = error.errorCode,
+                            hasNextMediaItem = player.hasNextMediaItem(),
+                            trackId = badId,
+                        )
+                ) {
+                    is ErrorAction.SkipToNext -> {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.play()
+                        broadcastTrackSkipped(action.skippedTrackId)
+                        if (action.shouldRescanLibrary) {
+                            scope.launch { libraryRepository.rescan() }
+                        }
+                    }
+                    is ErrorAction.StopWithUnplayableError -> {
+                        player.stop()
+                        broadcastTrackSkipped(action.skippedTrackId)
+                        if (action.shouldRescanLibrary) {
+                            scope.launch { libraryRepository.rescan() }
+                        }
+                    }
+                    ErrorAction.RetryCurrent -> {
+                        player.prepare()
+                        player.play()
+                    }
+                    ErrorAction.StopWithGenericError -> {
+                        player.stop()
+                        broadcastPlaybackFailed()
+                    }
+                }
+            }
+        }
+
+    private fun broadcastTrackSkipped(trackId: Long?) {
+        val activeSession = session ?: return
+        val args =
+            Bundle().apply {
+                if (trackId != null) {
+                    putLong(PlaybackSessionCommands.EXTRA_TRACK_ID, trackId)
+                }
+            }
+        activeSession.broadcastCustomCommand(
+            SessionCommand(PlaybackSessionCommands.ACTION_TRACK_SKIPPED, Bundle.EMPTY),
+            args,
+        )
+    }
+
+    private fun broadcastPlaybackFailed() {
+        val activeSession = session ?: return
+        activeSession.broadcastCustomCommand(
+            SessionCommand(PlaybackSessionCommands.ACTION_PLAYBACK_FAILED, Bundle.EMPTY),
+            Bundle.EMPTY,
+        )
+    }
+}

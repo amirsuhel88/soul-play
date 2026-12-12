@@ -31,6 +31,11 @@ annotation class MainDispatcher
 @Retention(AnnotationRetention.BINARY)
 annotation class ApplicationScope
 
+/** Qualifier for a main-thread application-scoped [CoroutineScope] for MediaController ownership. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MainApplicationScope
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DispatcherModule {
@@ -52,4 +57,11 @@ object DispatcherModule {
     fun provideApplicationScope(
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     ): CoroutineScope = CoroutineScope(SupervisorJob() + defaultDispatcher)
+
+    @Provides
+    @Singleton
+    @MainApplicationScope
+    fun provideMainApplicationScope(
+        @MainDispatcher mainDispatcher: CoroutineDispatcher,
+    ): CoroutineScope = CoroutineScope(SupervisorJob() + mainDispatcher)
 }

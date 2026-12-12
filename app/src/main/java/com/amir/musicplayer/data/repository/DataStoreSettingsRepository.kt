@@ -16,4 +16,10 @@ class DataStoreSettingsRepository
         private val settingsDataStore: SettingsDataStore,
     ) : SettingsRepository {
         override fun observeMinDurationMs(): Flow<Long> = settingsDataStore.minDurationMs
+
+        override fun observeAudioOffloadEnabled(): Flow<Boolean> = settingsDataStore.audioOffloadEnabled
+
+        override suspend fun setAudioOffloadEnabled(enabled: Boolean) {
+            settingsDataStore.setAudioOffloadEnabled(enabled)
+        }
     }
