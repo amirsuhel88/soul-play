@@ -47,6 +47,37 @@ interface TrackDao {
     )
     fun search(query: String): Flow<List<TrackWithFavorite>>
 
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.id = :trackId
+        LIMIT 1
+        """,
+    )
+    suspend fun getById(trackId: Long): TrackWithFavorite?
+
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.id IN (:ids)
+        """,
+    )
+    suspend fun getByIdsChunk(ids: List<Long>): List<TrackWithFavorite>
+
+    /**
+     * Loads tracks matching [ids] while staying under SQLite's bind parameter limit.
+     */
+    suspend fun getByIds(ids: List<Long>): List<TrackWithFavorite> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(SQLITE_BIND_CHUNK_SIZE).flatMap { chunk ->
+            getByIdsChunk(chunk)
+        }
+    }
+
     @Query("SELECT id, dateModifiedSec FROM tracks")
     suspend fun idsWithModified(): List<IdModified>
 

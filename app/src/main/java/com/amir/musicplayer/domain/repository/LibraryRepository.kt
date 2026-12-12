@@ -30,6 +30,12 @@ interface LibraryRepository {
     /** Emits tracks matching the case-insensitive query [query]. */
     fun searchTracks(query: String): Flow<List<Track>>
 
+    /** Loads a single track by [trackId], or `null` if it no longer exists in the library. */
+    suspend fun getTrack(trackId: Long): Track?
+
+    /** Loads tracks matching [trackIds] keyed by track ID, omitting unknown IDs. */
+    suspend fun getTracksByIds(trackIds: List<Long>): Map<Long, Track>
+
     /** Triggers an incremental MediaStore-to-Room synchronization pass. */
     suspend fun rescan(): Outcome<Unit>
 

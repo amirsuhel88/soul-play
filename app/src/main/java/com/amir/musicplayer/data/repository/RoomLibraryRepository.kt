@@ -66,6 +66,18 @@ class RoomLibraryRepository
                 .search(query)
                 .map { rows -> rows.map { it.toDomain() } }
 
+        override suspend fun getTrack(trackId: Long): Track? =
+            withContext(ioDispatcher) {
+                trackDao.getById(trackId)?.toDomain()
+            }
+
+        override suspend fun getTracksByIds(trackIds: List<Long>): Map<Long, Track> =
+            withContext(ioDispatcher) {
+                trackDao
+                    .getByIds(trackIds)
+                    .associate { row -> row.track.id to row.toDomain() }
+            }
+
         override suspend fun rescan(): Outcome<Unit> {
             val minDurationMs = settingsRepository.observeMinDurationMs().first()
             return scanner.scan(minDurationMs)
