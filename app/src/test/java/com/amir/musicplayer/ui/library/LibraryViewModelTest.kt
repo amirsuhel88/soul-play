@@ -1,0 +1,149 @@
+package com.amir.musicplayer.ui.library
+
+import app.cash.turbine.test
+import com.amir.musicplayer.R
+import com.amir.musicplayer.domain.model.AppError
+import com.amir.musicplayer.domain.model.Outcome
+import com.amir.musicplayer.domain.model.ScanState
+import com.amir.musicplayer.domain.usecase.ObserveLibraryUseCase
+import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
+import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
+import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakeLibrarySyncController
+import com.amir.musicplayer.testing.FakeSettingsRepository
+import com.amir.musicplayer.testing.MainDispatcherRule
+import com.amir.musicplayer.testing.aTrack
+import com.amir.musicplayer.testing.anAlbum
+import com.amir.musicplayer.testing.anArtist
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class LibraryViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `formats track duration into minutes and seconds`() {
+        assertEquals("0:00", formatDurationMs(0L))
+        assertEquals("0:00", formatDurationMs(-500L))
+        assertEquals("0:09", formatDurationMs(9_000L))
+        assertEquals("4:03", formatDurationMs(243_000L))
+    }
+
+    @Test
+    fun `emits ready state and switches tabs cleanly`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 1L, title = "Aurora", durationMs = 243_000L))
+                    albumsFlow.value = listOf(anAlbum(id = 100L, title = "Skyline", trackCount = 1))
+                    artistsFlow.value = listOf(anArtist(id = 10L, name = "Aether", trackCount = 1))
+                }
+            val syncController = FakeLibrarySyncController()
+            val viewModel = createViewModel(repo = repo, syncController = syncController)
+
+            viewModel.uiState.test {
+                val initial = awaitItem() as LibraryUiState.Ready
+                assertEquals(1, initial.tracks.size)
+                assertEquals("4:03", initial.tracks.first().formattedDuration)
+                assertEquals(LibraryTab.SONGS, initial.selectedTab)
+                assertEquals(30, initial.minDurationSeconds)
+
+                viewModel.onPermissionGranted()
+                assertEquals(1, syncController.startedCount)
+
+                viewModel.selectTab(LibraryTab.ALBUMS)
+                val albumsState = awaitItem() as LibraryUiState.Ready
+                assertEquals(LibraryTab.ALBUMS, albumsState.selectedTab)
+                assertEquals(1, albumsState.albums.size)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `rescan permission denial emits revocation event and error banner`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    nextRescanOutcome = Outcome.Failure(AppError.PermissionDenied)
+                }
+            val viewModel = createViewModel(repo = repo)
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.permissionRevokedEvents.test {
+                    viewModel.onRescan()
+                    assertEquals(Unit, awaitItem())
+                }
+                val errorState = awaitItem() as LibraryUiState.Ready
+                val banner = errorState.scanBanner as ScanBannerState.Error
+                assertEquals(R.string.error_permission_revoked, banner.messageRes)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `toggle favorite updates track state and surfaces storage failure`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 5L, isFavorite = false))
+                }
+            val viewModel = createViewModel(repo = repo)
+
+            viewModel.uiState.test {
+                val initial = awaitItem() as LibraryUiState.Ready
+                assertEquals(false, initial.tracks.first().isFavorite)
+
+                viewModel.onToggleFavorite(5L)
+                val favorited = awaitItem() as LibraryUiState.Ready
+                assertEquals(true, favorited.tracks.first().isFavorite)
+
+                repo.nextFavoriteOutcome = Outcome.Failure(AppError.StorageFailed)
+                viewModel.onToggleFavorite(5L)
+                val failed = awaitItem() as LibraryUiState.Ready
+                val banner = failed.scanBanner as ScanBannerState.Error
+                assertEquals(R.string.error_storage_failed, banner.messageRes)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `scanning state maps to scanning banner and returns to hidden when idle`() =
+        runTest {
+            val repo = FakeLibraryRepository()
+            val viewModel = createViewModel(repo = repo)
+
+            viewModel.uiState.test {
+                val idle = awaitItem() as LibraryUiState.Ready
+                assertTrue(idle.scanBanner is ScanBannerState.Hidden)
+
+                repo.emitScanState(ScanState.Scanning(done = 0, total = 25))
+                val scanning = awaitItem() as LibraryUiState.Ready
+                assertEquals(ScanBannerState.Scanning(discoveredCount = 25), scanning.scanBanner)
+
+                repo.emitScanState(ScanState.Idle)
+                val done = awaitItem() as LibraryUiState.Ready
+                assertTrue(done.scanBanner is ScanBannerState.Hidden)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    private fun createViewModel(
+        repo: FakeLibraryRepository,
+        syncController: FakeLibrarySyncController = FakeLibrarySyncController(),
+    ): LibraryViewModel =
+        LibraryViewModel(
+            observeLibrary = ObserveLibraryUseCase(repo),
+            rescanLibrary = RescanLibraryUseCase(repo),
+            toggleFavorite = ToggleFavoriteUseCase(repo),
+            settingsRepository = FakeSettingsRepository(),
+            syncController = syncController,
+        )
+}
