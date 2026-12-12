@@ -9,6 +9,7 @@ import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.SettingsRepository
+import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -138,6 +139,16 @@ class FakeSettingsRepository(
 
     override suspend fun setLastThemeSeed(seedArgb: Int) {
         lastThemeSeedFlow.value = seedArgb
+    }
+}
+
+class FakePlaybackServiceNoticeStore : PlaybackServiceNoticeStore {
+    val foregroundServiceRestrictedFlow = MutableStateFlow(false)
+
+    override fun observeForegroundServiceRestricted(): Flow<Boolean> = foregroundServiceRestrictedFlow
+
+    override suspend fun setForegroundServiceRestricted(restricted: Boolean) {
+        foregroundServiceRestrictedFlow.value = restricted
     }
 }
 

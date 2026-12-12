@@ -68,6 +68,10 @@ class SettingsDataStore
         val lastThemeSeed: Flow<Int> =
             safeData.map { prefs -> prefs[Keys.LAST_THEME_SEED] ?: DEFAULT_THEME_SEED }
 
+        /** Emits whether Android blocked a background foreground-service start since last check. */
+        val foregroundServiceRestricted: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.FOREGROUND_SERVICE_RESTRICTED] ?: false }
+
         /** Persists a new minimum track duration threshold in milliseconds. */
         suspend fun setMinDurationMs(durationMs: Long) {
             require(durationMs >= 0L) { "Minimum duration must be non-negative" }
@@ -118,6 +122,13 @@ class SettingsDataStore
             }
         }
 
+        /** Persists whether the system blocked a foreground service start. */
+        suspend fun setForegroundServiceRestricted(restricted: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.FOREGROUND_SERVICE_RESTRICTED] = restricted
+            }
+        }
+
         object Keys {
             val MIN_DURATION_MS = longPreferencesKey("min_duration_ms")
             val AUDIO_OFFLOAD_ENABLED = booleanPreferencesKey("audio_offload_enabled")
@@ -126,6 +137,7 @@ class SettingsDataStore
             val FORCE_DARK_NOW_PLAYING = booleanPreferencesKey("force_dark_now_playing")
             val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
             val LAST_THEME_SEED = intPreferencesKey("last_theme_seed")
+            val FOREGROUND_SERVICE_RESTRICTED = booleanPreferencesKey("foreground_service_restricted")
         }
 
         companion object {

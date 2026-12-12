@@ -3,8 +3,10 @@ package com.amir.musicplayer.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -39,6 +41,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
+    lateinit var serviceNoticeStore: PlaybackServiceNoticeStore
+
+    @Inject
     lateinit var libraryRepository: LibraryRepository
 
     @Inject
@@ -56,6 +61,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
         serviceScope = scope
+        registerForegroundServiceListener(scope)
 
         val player =
             exoPlayerFactory.create(
@@ -83,7 +89,22 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = session?.player
+        if (
+            PlaybackServiceLifecyclePolicy.shouldStopOnTaskRemoved(
+                hasPlayer = player != null,
+                playWhenReady = player?.playWhenReady == true,
+                mediaItemCount = player?.mediaItemCount ?: 0,
+            )
+        ) {
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        unregisterForegroundServiceListener()
         spectrumBridge.clear()
         serviceScope?.cancel()
         serviceScope = null
@@ -93,6 +114,26 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun registerForegroundServiceListener(scope: CoroutineScope) {
+        // Media3 marks MediaSessionService.Listener @UnstableApi in 1.10.x; isolate it here.
+        setListener(
+            object : MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    Timber.w("System blocked playback foreground service start")
+                    scope.launch {
+                        serviceNoticeStore.setForegroundServiceRestricted(true)
+                    }
+                }
+            },
+        )
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun unregisterForegroundServiceListener() {
+        clearListener()
     }
 
     private fun mainActivityPendingIntent(): PendingIntent {
@@ -116,6 +157,15 @@ class PlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
+                }
+                if (
+                    PlaybackServiceLifecyclePolicy.shouldStopOnPlaybackEnded(
+                        playbackState = playbackState,
+                        repeatMode = player.repeatMode,
+                    )
+                ) {
+                    player.playWhenReady = false
+                    stopSelf()
                 }
             }
 

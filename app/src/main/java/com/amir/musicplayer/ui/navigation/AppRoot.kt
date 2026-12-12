@@ -13,7 +13,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -64,6 +66,20 @@ fun AppRoot(
     LaunchedEffect(libraryViewModel, resources) {
         libraryViewModel.playbackErrorEvents.collect { messageRes ->
             snackbarHostState.showSnackbar(message = resources.getString(messageRes))
+        }
+    }
+
+    LaunchedEffect(libraryViewModel, resources) {
+        libraryViewModel.foregroundServiceRestrictedEvents.collect { messageRes ->
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = resources.getString(messageRes),
+                    actionLabel = resources.getString(R.string.library_settings_action),
+                    duration = SnackbarDuration.Long,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigate(SettingsRoute)
+            }
         }
     }
 

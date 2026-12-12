@@ -12,6 +12,7 @@ import com.amir.musicplayer.playback.PlaybackError
 import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakeLibrarySyncController
+import com.amir.musicplayer.testing.FakePlaybackServiceNoticeStore
 import com.amir.musicplayer.testing.FakePlayerController
 import com.amir.musicplayer.testing.FakeSettingsRepository
 import com.amir.musicplayer.testing.MainDispatcherRule
@@ -212,5 +213,6 @@ class LibraryViewModelTest {
             settingsRepository = FakeSettingsRepository(),
             syncController = syncController,
             playerController = playerController,
+            serviceNoticeStore = FakePlaybackServiceNoticeStore(),
         )
 }

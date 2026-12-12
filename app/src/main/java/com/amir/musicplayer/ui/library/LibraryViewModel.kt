@@ -14,6 +14,7 @@ import com.amir.musicplayer.domain.usecase.ObserveLibraryUseCase
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PlaybackError
+import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
 import com.amir.musicplayer.playback.PlaybackState
 import com.amir.musicplayer.playback.PlayerController
 import com.amir.musicplayer.playback.PositionState
@@ -49,15 +50,21 @@ class LibraryViewModel
         settingsRepository: SettingsRepository,
         private val syncController: LibrarySyncController,
         private val playerController: PlayerController,
+        private val serviceNoticeStore: PlaybackServiceNoticeStore,
     ) : ViewModel() {
         private val selectedTab = MutableStateFlow(LibraryTab.SONGS)
         private val searchQuery = MutableStateFlow("")
         private val isSearchExpanded = MutableStateFlow(false)
         private val transientError = MutableStateFlow<Int?>(null)
         private val _permissionRevokedEvents = Channel<Unit>(Channel.CONFLATED)
+        private val _foregroundServiceRestrictedEvents = Channel<Int>(Channel.CONFLATED)
 
         /** One-off notifications emitted when a MediaStore operation fails due to revoked permission. */
         val permissionRevokedEvents = _permissionRevokedEvents.receiveAsFlow()
+
+        /** One-off prompts emitted when Android restricted background foreground service launch. */
+        val foregroundServiceRestrictedEvents: Flow<Int> =
+            _foregroundServiceRestrictedEvents.receiveAsFlow()
 
         /** Current playback state exposed by [PlayerController]. */
         val playbackState: StateFlow<PlaybackState> = playerController.state
@@ -85,6 +92,15 @@ class LibraryViewModel
                 .onEach { state ->
                     if (state is ScanState.Failed && state.error == AppError.PermissionDenied) {
                         _permissionRevokedEvents.trySend(Unit)
+                    }
+                }.launchIn(viewModelScope)
+
+            serviceNoticeStore
+                .observeForegroundServiceRestricted()
+                .onEach { restricted ->
+                    if (restricted) {
+                        _foregroundServiceRestrictedEvents.trySend(R.string.playback_foreground_service_restricted)
+                        serviceNoticeStore.setForegroundServiceRestricted(false)
                     }
                 }.launchIn(viewModelScope)
         }

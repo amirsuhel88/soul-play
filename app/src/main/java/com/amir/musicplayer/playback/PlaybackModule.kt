@@ -1,5 +1,6 @@
 package com.amir.musicplayer.playback
 
+import com.amir.musicplayer.data.repository.DataStorePlaybackServiceNoticeStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -16,4 +17,8 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindPlayerController(impl: MediaControllerPlayerController): PlayerController
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackServiceNoticeStore(impl: DataStorePlaybackServiceNoticeStore): PlaybackServiceNoticeStore
 }
