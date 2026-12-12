@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -64,13 +62,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
 import com.amir.musicplayer.ui.navigation.AppLayout
 import com.amir.musicplayer.ui.navigation.rememberAppLayout
+import com.amir.musicplayer.ui.visualizer.AudioWaveformVisualizer
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val MINI_PLAYER_HEIGHT = 64.dp
 private val SHEET_EXPANDED_RADIUS = 28.dp
-private val VISUALIZER_SLOT_HEIGHT = 84.dp
 private const val STATUS_BAR_SWITCH_FRACTION = 0.6f
 private const val CROSSFADE_MIDPOINT = 0.5f
 private const val LUMINANCE_LIGHT_THRESHOLD = 0.5f
@@ -88,6 +86,7 @@ internal class NowPlayingActions(
     val onToggleShuffle: () -> Unit,
     val onCycleRepeatMode: () -> Unit,
     val onSelectQueueTrack: (Int) -> Unit,
+    val readSpectrumBands: (FloatArray) -> Boolean,
     val onOpenSettings: () -> Unit,
     val onShowPlaceholderMessage: (Int) -> Unit,
 )
@@ -141,6 +140,7 @@ fun NowPlayingSheet(
                 onToggleShuffle = viewModel::onToggleShuffle,
                 onCycleRepeatMode = viewModel::onCycleRepeatMode,
                 onSelectQueueTrack = viewModel::onSelectQueueTrack,
+                readSpectrumBands = viewModel::readSpectrumBands,
                 onOpenSettings = onOpenSettings,
                 onShowPlaceholderMessage = onShowPlaceholderMessage,
             )
@@ -445,7 +445,16 @@ private fun ExpandedControlsColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ExpandedTrackMetadata(ui = ui)
-        VisualizerPlaceholderBand(visible = ui.visualizerEnabled)
+        if (ui.visualizerEnabled) {
+            AudioWaveformVisualizer(
+                seekFlow = seekFlow,
+                isPlaying = ui.isPlaying,
+                trackSeed = ui.trackId,
+                interactive = interactive,
+                readSpectrumBands = actions.readSpectrumBands,
+                onSeekFinished = actions.onSeekFinished,
+            )
+        }
         NowPlayingSeekBar(
             seekFlow = seekFlow,
             interactive = interactive,
@@ -467,24 +476,6 @@ private fun ExpandedControlsColumn(
             onToggleFavorite = actions.onToggleFavorite,
             onLyricsClick = { actions.onShowPlaceholderMessage(R.string.now_playing_lyrics_coming_soon) },
             onEqualizerClick = { actions.onShowPlaceholderMessage(R.string.now_playing_equalizer_coming_soon) },
-        )
-    }
-}
-
-@Composable
-private fun VisualizerPlaceholderBand(visible: Boolean) {
-    if (!visible) return
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(VISUALIZER_SLOT_HEIGHT),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.visualizer_seek_cd),
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.Transparent,
         )
     }
 }

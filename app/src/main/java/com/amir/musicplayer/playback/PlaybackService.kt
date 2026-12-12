@@ -42,6 +42,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var libraryRepository: LibraryRepository
 
     @Inject
+    lateinit var spectrumBridge: PcmSpectrumBridge
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
@@ -81,6 +84,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        spectrumBridge.clear()
         serviceScope?.cancel()
         serviceScope = null
         session?.run {

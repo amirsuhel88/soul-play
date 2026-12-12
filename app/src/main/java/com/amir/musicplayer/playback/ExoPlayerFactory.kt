@@ -8,7 +8,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,14 +25,16 @@ private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 2_000
 /**
  * Isolated factory for building and configuring [ExoPlayer] instances for local music playback.
  *
- * Isolates Media3 `@UnstableApi` opt-ins (`DefaultLoadControl`, `AudioOffloadPreferences`) in one
- * file per engineering standards.
+ * Isolates Media3 `@UnstableApi` opt-ins (`DefaultLoadControl`, `AudioOffloadPreferences`,
+ * `DefaultRenderersFactory`, `TeeAudioProcessor`) in one file per engineering standards.
  */
 @Singleton
 @OptIn(UnstableApi::class)
 class ExoPlayerFactory
     @Inject
-    constructor() {
+    constructor(
+        private val spectrumBridge: PcmSpectrumBridge,
+    ) {
         /** Creates a configured [ExoPlayer] with music audio attributes, focus, noisy, and offload settings. */
         fun create(
             context: Context,
@@ -50,8 +57,46 @@ class ExoPlayerFactory
                         BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
                     ).build()
 
+            val teeSink =
+                object : TeeAudioProcessor.AudioBufferSink {
+                    @Volatile
+                    private var channelCount: Int = 2
+
+                    @Volatile
+                    private var encoding: Int = C.ENCODING_PCM_16BIT
+
+                    override fun flush(
+                        sampleRateHz: Int,
+                        channelCount: Int,
+                        encoding: Int,
+                    ) {
+                        this.channelCount = channelCount
+                        this.encoding = encoding
+                    }
+
+                    override fun handleBuffer(buffer: ByteBuffer) {
+                        if (encoding == C.ENCODING_PCM_16BIT) {
+                            spectrumBridge.onPcmBuffer(buffer = buffer, channelCount = channelCount)
+                        }
+                    }
+                }
+
+            val renderersFactory =
+                object : DefaultRenderersFactory(context) {
+                    override fun buildAudioSink(
+                        context: Context,
+                        enableFloatOutput: Boolean,
+                        enableAudioTrackPlaybackParams: Boolean,
+                    ): AudioSink =
+                        DefaultAudioSink
+                            .Builder(context)
+                            .setEnableFloatOutput(enableFloatOutput)
+                            .setAudioProcessors(arrayOf(TeeAudioProcessor(teeSink)))
+                            .build()
+                }
+
             return ExoPlayer
-                .Builder(context)
+                .Builder(context, renderersFactory)
                 // Let ExoPlayer manage transient/permanent audio focus and ducking directly.
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)

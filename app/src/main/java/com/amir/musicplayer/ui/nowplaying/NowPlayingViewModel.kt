@@ -6,6 +6,7 @@ import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
+import com.amir.musicplayer.playback.PcmSpectrumBridge
 import com.amir.musicplayer.playback.PlaybackState
 import com.amir.musicplayer.playback.PlayerController
 import com.amir.musicplayer.playback.RepeatMode
@@ -31,6 +32,7 @@ class NowPlayingViewModel
     constructor(
         private val player: PlayerController,
         private val toggleFavorite: ToggleFavoriteUseCase,
+        private val spectrumBridge: PcmSpectrumBridge,
         settingsRepository: SettingsRepository,
     ) : ViewModel() {
         private var currentQueueDomain: List<Track> = emptyList()
@@ -138,4 +140,7 @@ class NowPlayingViewModel
             if (index !in queue.indices) return
             player.play(tracks = queue, startIndex = index)
         }
+
+        /** Copies latest live 64-band PCM FFT magnitudes into [destination]; returns false if offloaded/idle. */
+        fun readSpectrumBands(destination: FloatArray): Boolean = spectrumBridge.readLatestBands(destination)
     }
