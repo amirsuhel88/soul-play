@@ -7,18 +7,26 @@ import com.amir.musicplayer.R
 import com.amir.musicplayer.domain.model.AppError
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.ScanState
+import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ObserveLibraryUseCase
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
+import com.amir.musicplayer.playback.PlaybackError
+import com.amir.musicplayer.playback.PlaybackState
+import com.amir.musicplayer.playback.PlayerController
+import com.amir.musicplayer.playback.PositionState
+import com.amir.musicplayer.playback.RepeatMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -40,6 +48,7 @@ class LibraryViewModel
         private val toggleFavorite: ToggleFavoriteUseCase,
         private val settingsRepository: SettingsRepository,
         private val syncController: LibrarySyncController,
+        private val playerController: PlayerController,
     ) : ViewModel() {
         private val selectedTab = MutableStateFlow(LibraryTab.SONGS)
         private val transientError = MutableStateFlow<Int?>(null)
@@ -48,7 +57,26 @@ class LibraryViewModel
         /** One-off notifications emitted when a MediaStore operation fails due to revoked permission. */
         val permissionRevokedEvents = _permissionRevokedEvents.receiveAsFlow()
 
+        /** Current playback state exposed by [PlayerController]. */
+        val playbackState: StateFlow<PlaybackState> = playerController.state
+
+        /** High-frequency playback position stream collected only by the seek bar. */
+        val positionState: StateFlow<PositionState> = playerController.position
+
+        /** Currently playing track exposed by [PlayerController]. */
+        val currentTrack: StateFlow<Track?> = playerController.currentTrack
+
+        /** One-off localized error message resource IDs surfaced as snackbars. */
+        val playbackErrorEvents: Flow<Int> =
+            playerController.errors.map { error ->
+                when (error) {
+                    is PlaybackError.TrackUnplayable -> R.string.playback_error_skipped_unplayable
+                    PlaybackError.Generic -> R.string.playback_error_generic
+                }
+            }
+
         private val libraryStreams = observeLibrary()
+        private var currentDomainTracks: List<Track> = emptyList()
 
         init {
             libraryStreams.scanState
@@ -67,6 +95,7 @@ class LibraryViewModel
                     libraryStreams.albums,
                     libraryStreams.artists,
                 ) { tracks, albums, artists ->
+                    currentDomainTracks = tracks
                     Triple(
                         tracks.map { it.toUiModel() },
                         albums.map { it.toUiModel() },
@@ -127,6 +156,50 @@ class LibraryViewModel
                     transientError.value = outcome.error.toMessageRes()
                 }
             }
+        }
+
+        /** Starts playback from the visible song list at [index]. */
+        fun onTrackSelected(index: Int) {
+            val tracks = currentDomainTracks
+            if (index !in tracks.indices) return
+            playerController.play(tracks = tracks, startIndex = index)
+        }
+
+        /** Toggles play/pause via [PlayerController]. */
+        fun onTogglePlayPause() {
+            playerController.togglePlayPause()
+        }
+
+        /** Skips to the next track in the active queue. */
+        fun onNext() {
+            playerController.next()
+        }
+
+        /** Restarts the current track or skips to the previous track. */
+        fun onPrevious() {
+            playerController.previous()
+        }
+
+        /** Seeks within the active track to [positionMs]. */
+        fun onSeekTo(positionMs: Long) {
+            playerController.seekTo(positionMs)
+        }
+
+        /** Cycles repeat mode across Off -> All -> One. */
+        fun onCycleRepeatMode() {
+            val nextMode =
+                when (playerController.state.value.repeatMode) {
+                    RepeatMode.Off -> RepeatMode.All
+                    RepeatMode.All -> RepeatMode.One
+                    RepeatMode.One -> RepeatMode.Off
+                }
+            playerController.setRepeatMode(nextMode)
+        }
+
+        /** Toggles shuffle mode in [PlayerController]. */
+        fun onToggleShuffle() {
+            val current = playerController.state.value.shuffleEnabled
+            playerController.setShuffleEnabled(!current)
         }
 
         private fun resolveBanner(

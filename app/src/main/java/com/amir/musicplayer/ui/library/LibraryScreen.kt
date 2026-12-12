@@ -2,6 +2,7 @@ package com.amir.musicplayer.ui.library
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,15 +12,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,18 +41,29 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,7 +73,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.amir.musicplayer.R
 import com.amir.musicplayer.data.local.artwork.AlbumArt
+import com.amir.musicplayer.domain.model.Track
+import com.amir.musicplayer.playback.PlaybackState
+import com.amir.musicplayer.playback.PositionState
+import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
 private val ARTWORK_SIZE = 48.dp
@@ -72,12 +99,33 @@ fun LibraryRoute(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val currentTrack by viewModel.currentTrack.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(viewModel, resources) {
+        viewModel.playbackErrorEvents.collect { messageRes ->
+            snackbarHostState.showSnackbar(message = resources.getString(messageRes))
+        }
+    }
 
     LibraryScreen(
         uiState = uiState,
+        playbackState = playbackState,
+        currentTrack = currentTrack,
+        positionStateFlow = viewModel.positionState,
+        snackbarHostState = snackbarHostState,
         onSelectTab = viewModel::selectTab,
         onRescan = viewModel::onRescan,
         onToggleFavorite = viewModel::onToggleFavorite,
+        onTrackClick = viewModel::onTrackSelected,
+        onTogglePlayPause = viewModel::onTogglePlayPause,
+        onPrevious = viewModel::onPrevious,
+        onNext = viewModel::onNext,
+        onSeekTo = viewModel::onSeekTo,
+        onCycleRepeatMode = viewModel::onCycleRepeatMode,
+        onToggleShuffle = viewModel::onToggleShuffle,
         modifier = modifier,
     )
 }
@@ -89,52 +137,100 @@ fun LibraryRoute(
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
+    playbackState: PlaybackState,
+    currentTrack: Track?,
+    positionStateFlow: StateFlow<PositionState>,
+    snackbarHostState: SnackbarHostState,
     onSelectTab: (LibraryTab) -> Unit,
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onTrackClick: (Int) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onCycleRepeatMode: () -> Unit,
+    onToggleShuffle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.library_title)) },
-                actions = {
-                    IconButton(onClick = onRescan) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.library_rescan_action),
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        when (uiState) {
-            LibraryUiState.Loading -> {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            is LibraryUiState.Ready -> {
-                LibraryReadyContent(
-                    state = uiState,
-                    onSelectTab = onSelectTab,
-                    onRescan = onRescan,
-                    onToggleFavorite = onToggleFavorite,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = { LibraryTopBar(onRescan = onRescan) },
+        bottomBar = {
+            if (currentTrack != null || playbackState.queueSize > 0) {
+                MiniTransportBar(
+                    playbackState = playbackState,
+                    currentTrack = currentTrack,
+                    positionStateFlow = positionStateFlow,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onSeekTo = onSeekTo,
+                    onCycleRepeatMode = onCycleRepeatMode,
+                    onToggleShuffle = onToggleShuffle,
                 )
             }
+        },
+    ) { innerPadding ->
+        LibraryScaffoldContent(
+            uiState = uiState,
+            onSelectTab = onSelectTab,
+            onRescan = onRescan,
+            onToggleFavorite = onToggleFavorite,
+            onTrackClick = onTrackClick,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryTopBar(onRescan: () -> Unit) {
+    TopAppBar(
+        title = { Text(text = stringResource(R.string.library_title)) },
+        actions = {
+            IconButton(onClick = onRescan) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.library_rescan_action),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun LibraryScaffoldContent(
+    uiState: LibraryUiState,
+    onSelectTab: (LibraryTab) -> Unit,
+    onRescan: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onTrackClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (uiState) {
+        LibraryUiState.Loading -> {
+            Box(
+                modifier = modifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+
+        is LibraryUiState.Ready -> {
+            LibraryReadyContent(
+                state = uiState,
+                onSelectTab = onSelectTab,
+                onRescan = onRescan,
+                onToggleFavorite = onToggleFavorite,
+                onTrackClick = onTrackClick,
+                modifier = modifier,
+            )
         }
     }
 }
@@ -145,6 +241,7 @@ private fun LibraryReadyContent(
     onSelectTab: (LibraryTab) -> Unit,
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onTrackClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -191,6 +288,7 @@ private fun LibraryReadyContent(
                     TrackList(
                         tracks = state.tracks,
                         onToggleFavorite = onToggleFavorite,
+                        onTrackClick = onTrackClick,
                     )
                 LibraryTab.ALBUMS -> AlbumList(albums = state.albums)
                 LibraryTab.ARTISTS -> ArtistList(artists = state.artists)
@@ -276,66 +374,82 @@ private fun EmptyLibraryState(
 private fun TrackList(
     tracks: List<TrackUiModel>,
     onToggleFavorite: (Long) -> Unit,
+    onTrackClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
-        items(
+        itemsIndexed(
             items = tracks,
-            key = { it.id },
-            contentType = { CONTENT_TYPE_TRACK },
-        ) { track ->
-            ListItem(
-                leadingContent = {
-                    AlbumThumbnail(albumArt = track.albumArt)
-                },
-                headlineContent = {
-                    Text(
-                        text = track.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = "${track.artistName} · ${track.formattedDuration}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = {
-                    IconButton(onClick = { onToggleFavorite(track.id) }) {
-                        Icon(
-                            imageVector =
-                                if (track.isFavorite) {
-                                    Icons.Rounded.Favorite
-                                } else {
-                                    Icons.Rounded.FavoriteBorder
-                                },
-                            contentDescription =
-                                stringResource(
-                                    if (track.isFavorite) {
-                                        R.string.library_favorite_remove_cd
-                                    } else {
-                                        R.string.library_favorite_add_cd
-                                    },
-                                    track.title,
-                                ),
-                            tint =
-                                if (track.isFavorite) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
-                },
+            key = { _, item -> item.id },
+            contentType = { _, _ -> CONTENT_TYPE_TRACK },
+        ) { index, track ->
+            TrackListItem(
+                track = track,
+                onClick = { onTrackClick(index) },
+                onToggleFavorite = { onToggleFavorite(track.id) },
             )
             HorizontalDivider()
         }
     }
+}
+
+@Composable
+private fun TrackListItem(
+    track: TrackUiModel,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        modifier = modifier.clickable(onClick = onClick),
+        leadingContent = {
+            AlbumThumbnail(albumArt = track.albumArt)
+        },
+        headlineContent = {
+            Text(
+                text = track.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = "${track.artistName} · ${track.formattedDuration}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector =
+                        if (track.isFavorite) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                    contentDescription =
+                        stringResource(
+                            if (track.isFavorite) {
+                                R.string.library_favorite_remove_cd
+                            } else {
+                                R.string.library_favorite_add_cd
+                            },
+                            track.title,
+                        ),
+                    tint =
+                        if (track.isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -478,6 +592,230 @@ private fun AlbumThumbnail(
     }
 }
 
+@Composable
+private fun MiniTransportBar(
+    playbackState: PlaybackState,
+    currentTrack: Track?,
+    positionStateFlow: StateFlow<PositionState>,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onCycleRepeatMode: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        tonalElevation = 3.dp,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                NowPlayingLabels(
+                    currentTrack = currentTrack,
+                    modifier = Modifier.weight(1f),
+                )
+                TransportActionButtons(
+                    playbackState = playbackState,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onCycleRepeatMode = onCycleRepeatMode,
+                    onToggleShuffle = onToggleShuffle,
+                )
+            }
+
+            PlaybackSeekBar(
+                positionStateFlow = positionStateFlow,
+                onSeekTo = onSeekTo,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingLabels(
+    currentTrack: Track?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = currentTrack?.title.orEmpty().ifBlank { stringResource(R.string.unknown_track) },
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text =
+                currentTrack?.artistName.orEmpty().ifBlank {
+                    stringResource(R.string.unknown_artist)
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TransportActionButtons(
+    playbackState: PlaybackState,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onCycleRepeatMode: () -> Unit,
+    onToggleShuffle: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ShuffleToggleButton(
+            enabled = playbackState.shuffleEnabled,
+            onClick = onToggleShuffle,
+        )
+        IconButton(
+            onClick = onPrevious,
+            enabled = playbackState.canSkipPrevious,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipPrevious,
+                contentDescription = stringResource(R.string.playback_previous_cd),
+            )
+        }
+        IconButton(onClick = onTogglePlayPause) {
+            Icon(
+                imageVector = if (playbackState.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription =
+                    stringResource(
+                        if (playbackState.playWhenReady) R.string.playback_pause_cd else R.string.playback_play_cd,
+                    ),
+            )
+        }
+        IconButton(
+            onClick = onNext,
+            enabled = playbackState.canSkipNext,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = stringResource(R.string.playback_next_cd),
+            )
+        }
+        RepeatToggleButton(
+            repeatMode = playbackState.repeatMode,
+            onClick = onCycleRepeatMode,
+        )
+    }
+}
+
+@Composable
+private fun ShuffleToggleButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Rounded.Shuffle,
+            contentDescription = stringResource(R.string.playback_shuffle_cd),
+            tint =
+                if (enabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
+    }
+}
+
+@Composable
+private fun RepeatToggleButton(
+    repeatMode: RepeatMode,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = if (repeatMode == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            contentDescription = stringResource(R.string.playback_repeat_cd),
+            tint =
+                if (repeatMode == RepeatMode.Off) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+        )
+    }
+}
+
+@Composable
+private fun PlaybackSeekBar(
+    positionStateFlow: StateFlow<PositionState>,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val position by positionStateFlow.collectAsStateWithLifecycle()
+    val durationMs = position.durationMs
+    val seekEnabled = durationMs > 0L
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val sliderValue =
+        when {
+            !seekEnabled -> 0f
+            isDragging -> dragFraction
+            else -> (position.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+        }
+    val displayedPositionMs =
+        if (isDragging && seekEnabled) {
+            (dragFraction * durationMs).toLong()
+        } else {
+            position.positionMs
+        }
+    val seekCd = stringResource(R.string.playback_seek_cd)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = formatDurationMs(displayedPositionMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { fraction ->
+                isDragging = true
+                dragFraction = fraction
+            },
+            onValueChangeFinished = {
+                if (seekEnabled) {
+                    onSeekTo((dragFraction * durationMs).toLong())
+                }
+                isDragging = false
+            },
+            enabled = seekEnabled,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = seekCd },
+        )
+        Text(
+            text = formatDurationMs(durationMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Preview(name = "Library Songs Light", showBackground = true)
 @Preview(
     name = "Library Songs Dark",
@@ -532,6 +870,17 @@ private fun LibraryScreenPreview() {
             onSelectTab = {},
             onRescan = {},
             onToggleFavorite = {},
+            onTrackClick = {},
+            onTogglePlayPause = {},
+            onPrevious = {},
+            onNext = {},
+            onSeekTo = {},
+            onCycleRepeatMode = {},
+            onToggleShuffle = {},
+            playbackState = PlaybackState(),
+            currentTrack = null,
+            positionStateFlow = MutableStateFlow(PositionState()),
+            snackbarHostState = SnackbarHostState(),
         )
     }
 }
@@ -553,6 +902,17 @@ private fun LibraryEmptyPreview() {
             onSelectTab = {},
             onRescan = {},
             onToggleFavorite = {},
+            onTrackClick = {},
+            onTogglePlayPause = {},
+            onPrevious = {},
+            onNext = {},
+            onSeekTo = {},
+            onCycleRepeatMode = {},
+            onToggleShuffle = {},
+            playbackState = PlaybackState(),
+            currentTrack = null,
+            positionStateFlow = MutableStateFlow(PositionState()),
+            snackbarHostState = SnackbarHostState(),
         )
     }
 }

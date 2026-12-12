@@ -39,6 +39,7 @@
     </plurals>
 
     <!-- Domain / boundary fallbacks -->
+    <string name="unknown_track">Unknown Track</string>
     <string name="unknown_artist">Unknown Artist</string>
     <string name="unknown_album">Unknown Album</string>
 
@@ -46,4 +47,15 @@
     <string name="error_permission_revoked">Audio access permission was revoked. Grant permission to scan your library.</string>
     <string name="error_scan_failed">Could not scan device music right now. Please try again.</string>
     <string name="error_storage_failed">Could not update your library storage. Please try again.</string>
+
+    <!-- Playback controls & errors (Phase 2) -->
+    <string name="playback_play_cd">Play</string>
+    <string name="playback_pause_cd">Pause</string>
+    <string name="playback_previous_cd">Previous track</string>
+    <string name="playback_next_cd">Next track</string>
+    <string name="playback_shuffle_cd">Toggle shuffle</string>
+    <string name="playback_repeat_cd">Cycle repeat mode</string>
+    <string name="playback_seek_cd">Track position</string>
+    <string name="playback_error_skipped_unplayable">Skipped an unplayable track</string>
+    <string name="playback_error_generic">Unable to play selected audio files.</string>
 </resources>
