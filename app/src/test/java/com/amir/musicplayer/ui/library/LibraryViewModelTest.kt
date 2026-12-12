@@ -8,8 +8,11 @@ import com.amir.musicplayer.domain.model.ScanState
 import com.amir.musicplayer.domain.usecase.ObserveLibraryUseCase
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
+import com.amir.musicplayer.playback.PlaybackError
+import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakeLibrarySyncController
+import com.amir.musicplayer.testing.FakePlayerController
 import com.amir.musicplayer.testing.FakeSettingsRepository
 import com.amir.musicplayer.testing.MainDispatcherRule
 import com.amir.musicplayer.testing.aTrack
@@ -135,9 +138,72 @@ class LibraryViewModelTest {
             }
         }
 
+    @Test
+    fun `tapping track plays visible list and transport controls delegate to player`() =
+        runTest {
+            val first = aTrack(id = 1L, title = "Track A")
+            val second = aTrack(id = 2L, title = "Track B")
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(first, second)
+                }
+            val player = FakePlayerController()
+            val viewModel = createViewModel(repo = repo, playerController = player)
+
+            viewModel.uiState.test {
+                awaitItem()
+
+                viewModel.onTrackSelected(1)
+                assertEquals(listOf(first, second), player.lastPlayTracks)
+                assertEquals(1, player.lastPlayIndex)
+
+                viewModel.onTogglePlayPause()
+                assertEquals(1, player.togglePlayPauseCalls)
+
+                viewModel.onNext()
+                assertEquals(1, player.nextCalls)
+
+                viewModel.onPrevious()
+                assertEquals(1, player.previousCalls)
+
+                viewModel.onSeekTo(12_500L)
+                assertEquals(12_500L, player.lastSeekMs)
+
+                viewModel.onCycleRepeatMode()
+                assertEquals(RepeatMode.All, player.lastRepeatMode)
+                viewModel.onCycleRepeatMode()
+                assertEquals(RepeatMode.One, player.lastRepeatMode)
+                viewModel.onCycleRepeatMode()
+                assertEquals(RepeatMode.Off, player.lastRepeatMode)
+
+                viewModel.onToggleShuffle()
+                assertEquals(true, player.lastShuffleEnabled)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `playback errors map to localized snackbar message resources`() =
+        runTest {
+            val player = FakePlayerController()
+            val viewModel = createViewModel(repo = FakeLibraryRepository(), playerController = player)
+
+            viewModel.playbackErrorEvents.test {
+                player.emitError(PlaybackError.TrackUnplayable(trackId = 99L))
+                assertEquals(R.string.playback_error_skipped_unplayable, awaitItem())
+
+                player.emitError(PlaybackError.Generic)
+                assertEquals(R.string.playback_error_generic, awaitItem())
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun createViewModel(
         repo: FakeLibraryRepository,
         syncController: FakeLibrarySyncController = FakeLibrarySyncController(),
+        playerController: FakePlayerController = FakePlayerController(),
     ): LibraryViewModel =
         LibraryViewModel(
             observeLibrary = ObserveLibraryUseCase(repo),
@@ -145,5 +211,6 @@ class LibraryViewModelTest {
             toggleFavorite = ToggleFavoriteUseCase(repo),
             settingsRepository = FakeSettingsRepository(),
             syncController = syncController,
+            playerController = playerController,
         )
 }

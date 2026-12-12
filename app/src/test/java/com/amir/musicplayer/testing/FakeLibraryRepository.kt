@@ -47,6 +47,15 @@ class FakeLibraryRepository : LibraryRepository {
             }
         }
 
+    override suspend fun getTrack(trackId: Long): Track? = tracksFlow.value.firstOrNull { it.id == trackId }
+
+    override suspend fun getTracksByIds(trackIds: List<Long>): Map<Long, Track> {
+        val idSet = trackIds.toSet()
+        return tracksFlow.value
+            .filter { it.id in idSet }
+            .associateBy { it.id }
+    }
+
     override suspend fun rescan(): Outcome<Unit> {
         rescanCalls += 1
         return nextRescanOutcome
@@ -70,10 +79,18 @@ class FakeLibraryRepository : LibraryRepository {
 
 class FakeSettingsRepository(
     initialMinDurationMs: Long = 30_000L,
+    initialAudioOffloadEnabled: Boolean = true,
 ) : SettingsRepository {
     val minDurationMsFlow = MutableStateFlow(initialMinDurationMs)
+    val audioOffloadEnabledFlow = MutableStateFlow(initialAudioOffloadEnabled)
 
     override fun observeMinDurationMs(): Flow<Long> = minDurationMsFlow
+
+    override fun observeAudioOffloadEnabled(): Flow<Boolean> = audioOffloadEnabledFlow
+
+    override suspend fun setAudioOffloadEnabled(enabled: Boolean) {
+        audioOffloadEnabledFlow.value = enabled
+    }
 }
 
 class FakeLibrarySyncController : LibrarySyncController {
