@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Soul Play</string>
+
+    <!-- Permission gate -->
+    <string name="permission_title">Access your local music</string>
+    <string name="permission_rationale_message">Soul Play only reads audio files stored on your device to build your offline music library.</string>
+    <string name="permission_permanently_denied_message">Audio permission was denied. Enable audio access in system settings so Soul Play can scan your local music.</string>
+    <string name="permission_grant_button">Grant access</string>
+    <string name="permission_open_settings_button">Open settings</string>
+
+    <!-- Library temporary screen (Phase 1) -->
+    <string name="library_title">Soul Play</string>
+    <string name="library_tab_songs">Songs</string>
+    <string name="library_tab_albums">Albums</string>
+    <string name="library_tab_artists">Artists</string>
+    <string name="library_rescan_action">Rescan library</string>
+    <string name="library_scanning_initial">Scanning device audio…</string>
+    <plurals name="library_scanning_status">
+        <item quantity="one">Scanning device audio (%1$d track found)…</item>
+        <item quantity="other">Scanning device audio (%1$d tracks found)…</item>
+    </plurals>
+    <string name="library_empty_title">No music found</string>
+    <string name="library_empty_filter_hint">Current minimum duration filter: %1$d s</string>
+    <string name="library_favorite_add_cd">Mark %1$s as favorite</string>
+    <string name="library_favorite_remove_cd">Remove %1$s from favorites</string>
+    <string name="library_album_art_cd">Album art for %1$s</string>
+    <plurals name="library_album_tracks_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="library_artist_albums_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="library_artist_tracks_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+
+    <!-- Domain / boundary fallbacks -->
+    <string name="unknown_artist">Unknown Artist</string>
+    <string name="unknown_album">Unknown Album</string>
+
+    <!-- Errors -->
+    <string name="error_permission_revoked">Audio access permission was revoked. Grant permission to scan your library.</string>
+    <string name="error_scan_failed">Could not scan device music right now. Please try again.</string>
+    <string name="error_storage_failed">Could not update your library storage. Please try again.</string>
+</resources>

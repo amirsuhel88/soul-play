@@ -1,0 +1,38 @@
+package com.amir.musicplayer.domain.repository
+
+import com.amir.musicplayer.domain.model.Album
+import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.Outcome
+import com.amir.musicplayer.domain.model.ScanState
+import com.amir.musicplayer.domain.model.Track
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Single source of truth for the local music library backed by Room and synchronized from MediaStore.
+ */
+interface LibraryRepository {
+    /** Observable scan progress and error state. */
+    val scanState: StateFlow<ScanState>
+
+    /** Emits all indexed tracks sorted by title with joined favorite state. */
+    fun observeTracks(): Flow<List<Track>>
+
+    /** Emits tracks belonging to [albumId] ordered by disc and track number. */
+    fun observeTracksByAlbum(albumId: Long): Flow<List<Track>>
+
+    /** Emits all aggregated albums sorted by title. */
+    fun observeAlbums(): Flow<List<Album>>
+
+    /** Emits all aggregated artists sorted by name. */
+    fun observeArtists(): Flow<List<Artist>>
+
+    /** Emits tracks matching the case-insensitive query [query]. */
+    fun searchTracks(query: String): Flow<List<Track>>
+
+    /** Triggers an incremental MediaStore-to-Room synchronization pass. */
+    suspend fun rescan(): Outcome<Unit>
+
+    /** Toggles favorite status for [trackId] in persistent storage. */
+    suspend fun toggleFavorite(trackId: Long): Outcome<Boolean>
+}

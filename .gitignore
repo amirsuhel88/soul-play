@@ -13,6 +13,8 @@ local.properties
 *.iml
 *.swp
 .*.swp
+*.kate-swp
+.*.kate-swp
 .DS_Store
 
 # Signing / Secrets
