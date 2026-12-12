@@ -4,6 +4,7 @@ import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.ScanState
+import com.amir.musicplayer.domain.model.ThemeMode
 import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
@@ -80,16 +81,60 @@ class FakeLibraryRepository : LibraryRepository {
 class FakeSettingsRepository(
     initialMinDurationMs: Long = 30_000L,
     initialAudioOffloadEnabled: Boolean = true,
+    initialThemeMode: ThemeMode = ThemeMode.ALBUM_ART,
+    initialThemeOnlyOnNowPlaying: Boolean = false,
+    initialForceDarkNowPlaying: Boolean = false,
+    initialVisualizerEnabled: Boolean = true,
+    initialLastThemeSeed: Int = 0xFF6750A4.toInt(),
 ) : SettingsRepository {
     val minDurationMsFlow = MutableStateFlow(initialMinDurationMs)
     val audioOffloadEnabledFlow = MutableStateFlow(initialAudioOffloadEnabled)
+    val themeModeFlow = MutableStateFlow(initialThemeMode)
+    val themeOnlyOnNowPlayingFlow = MutableStateFlow(initialThemeOnlyOnNowPlaying)
+    val forceDarkNowPlayingFlow = MutableStateFlow(initialForceDarkNowPlaying)
+    val visualizerEnabledFlow = MutableStateFlow(initialVisualizerEnabled)
+    val lastThemeSeedFlow = MutableStateFlow(initialLastThemeSeed)
 
     override fun observeMinDurationMs(): Flow<Long> = minDurationMsFlow
+
+    override suspend fun setMinDurationMs(durationMs: Long) {
+        minDurationMsFlow.value = durationMs
+    }
 
     override fun observeAudioOffloadEnabled(): Flow<Boolean> = audioOffloadEnabledFlow
 
     override suspend fun setAudioOffloadEnabled(enabled: Boolean) {
         audioOffloadEnabledFlow.value = enabled
+    }
+
+    override fun observeThemeMode(): Flow<ThemeMode> = themeModeFlow
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        themeModeFlow.value = mode
+    }
+
+    override fun observeThemeOnlyOnNowPlaying(): Flow<Boolean> = themeOnlyOnNowPlayingFlow
+
+    override suspend fun setThemeOnlyOnNowPlaying(enabled: Boolean) {
+        themeOnlyOnNowPlayingFlow.value = enabled
+    }
+
+    override fun observeForceDarkNowPlaying(): Flow<Boolean> = forceDarkNowPlayingFlow
+
+    override suspend fun setForceDarkNowPlaying(enabled: Boolean) {
+        forceDarkNowPlayingFlow.value = enabled
+    }
+
+    override fun observeVisualizerEnabled(): Flow<Boolean> = visualizerEnabledFlow
+
+    override suspend fun setVisualizerEnabled(enabled: Boolean) {
+        visualizerEnabledFlow.value = enabled
+    }
+
+    override fun observeLastThemeSeed(): Flow<Int> = lastThemeSeedFlow
+
+    override suspend fun setLastThemeSeed(seedArgb: Int) {
+        lastThemeSeedFlow.value = seedArgb
     }
 }
 

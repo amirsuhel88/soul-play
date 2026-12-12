@@ -38,6 +38,17 @@ data class AlbumArt(
 )
 
 /**
+ * Abstraction for loading album artwork bitmaps at a requested pixel size, allowing JVM fakes.
+ */
+interface AlbumArtBitmapLoader {
+    /** Loads a software-readable [Bitmap] for [albumArt] at approximately [sizePx], or `null` if unavailable. */
+    suspend fun load(
+        albumArt: AlbumArt,
+        sizePx: Int = DEFAULT_ARTWORK_SIZE_PX,
+    ): Bitmap?
+}
+
+/**
  * Decodes album artwork off the main thread using scoped-storage-safe fallbacks.
  */
 @Singleton
@@ -46,24 +57,26 @@ class ArtworkLoader
     constructor(
         @param:ApplicationContext private val context: Context,
         @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    ) {
+    ) : AlbumArtBitmapLoader {
         /**
          * Loads a sampled [Bitmap] for [albumArt] at approximately [sizePx], or `null` if none exists.
          */
-        suspend fun load(
+        override suspend fun load(
             albumArt: AlbumArt,
-            sizePx: Int = DEFAULT_ARTWORK_SIZE_PX,
+            sizePx: Int,
         ): Bitmap? =
             withContext(ioDispatcher) {
                 if (albumArt.trackUri.isBlank()) return@withContext null
                 val parsedUri = albumArt.trackUri.toUri()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     try {
-                        return@withContext context.contentResolver.loadThumbnail(
-                            parsedUri,
-                            Size(sizePx, sizePx),
-                            null,
-                        )
+                        val thumbnail =
+                            context.contentResolver.loadThumbnail(
+                                parsedUri,
+                                Size(sizePx, sizePx),
+                                null,
+                            )
+                        return@withContext ensureSoftwareBitmap(thumbnail)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (
@@ -73,7 +86,14 @@ class ArtworkLoader
                     }
                 }
 
-                extractEmbeddedPicture(parsedUri, sizePx)
+                extractEmbeddedPicture(parsedUri, sizePx)?.let(::ensureSoftwareBitmap)
+            }
+
+        private fun ensureSoftwareBitmap(bitmap: Bitmap): Bitmap =
+            if (bitmap.config == Bitmap.Config.HARDWARE) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                bitmap
             }
 
         private fun extractEmbeddedPicture(

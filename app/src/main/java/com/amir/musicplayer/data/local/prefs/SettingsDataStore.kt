@@ -5,7 +5,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.amir.musicplayer.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -15,7 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * DataStore-backed storage for user library and playback preferences.
+ * DataStore-backed storage for user library, playback, and theming preferences.
  */
 @Singleton
 class SettingsDataStore
@@ -41,6 +44,30 @@ class SettingsDataStore
         val audioOffloadEnabled: Flow<Boolean> =
             safeData.map { prefs -> prefs[Keys.AUDIO_OFFLOAD_ENABLED] ?: DEFAULT_AUDIO_OFFLOAD_ENABLED }
 
+        /** Emits the selected color [ThemeMode] (defaults to [ThemeMode.ALBUM_ART]). */
+        val themeMode: Flow<ThemeMode> =
+            safeData.map { prefs ->
+                prefs[Keys.THEME_MODE]
+                    ?.let { raw -> ThemeMode.entries.firstOrNull { it.name == raw } }
+                    ?: ThemeMode.ALBUM_ART
+            }
+
+        /** Emits whether album-art theming applies only inside Now Playing (defaults to `false`). */
+        val themeOnlyOnNowPlaying: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.THEME_ONLY_ON_NOW_PLAYING] ?: false }
+
+        /** Emits whether the expanded Now Playing sheet always uses a dark palette (defaults to `false`). */
+        val forceDarkNowPlaying: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.FORCE_DARK_NOW_PLAYING] ?: false }
+
+        /** Emits whether the audio visualizer is enabled (defaults to `true`). */
+        val visualizerEnabled: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.VISUALIZER_ENABLED] ?: true }
+
+        /** Emits the last extracted album-art seed color for cold-start continuity. */
+        val lastThemeSeed: Flow<Int> =
+            safeData.map { prefs -> prefs[Keys.LAST_THEME_SEED] ?: DEFAULT_THEME_SEED }
+
         /** Persists a new minimum track duration threshold in milliseconds. */
         suspend fun setMinDurationMs(durationMs: Long) {
             require(durationMs >= 0L) { "Minimum duration must be non-negative" }
@@ -56,13 +83,54 @@ class SettingsDataStore
             }
         }
 
+        /** Persists the selected [ThemeMode]. */
+        suspend fun setThemeMode(mode: ThemeMode) {
+            dataStore.edit { prefs ->
+                prefs[Keys.THEME_MODE] = mode.name
+            }
+        }
+
+        /** Persists whether album-art theming applies only inside Now Playing. */
+        suspend fun setThemeOnlyOnNowPlaying(enabled: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.THEME_ONLY_ON_NOW_PLAYING] = enabled
+            }
+        }
+
+        /** Persists whether the expanded Now Playing sheet forces dark mode. */
+        suspend fun setForceDarkNowPlaying(enabled: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.FORCE_DARK_NOW_PLAYING] = enabled
+            }
+        }
+
+        /** Persists whether the audio visualizer is enabled. */
+        suspend fun setVisualizerEnabled(enabled: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.VISUALIZER_ENABLED] = enabled
+            }
+        }
+
+        /** Persists the last extracted album-art seed ARGB integer. */
+        suspend fun setLastThemeSeed(seedArgb: Int) {
+            dataStore.edit { prefs ->
+                prefs[Keys.LAST_THEME_SEED] = seedArgb
+            }
+        }
+
         object Keys {
             val MIN_DURATION_MS = longPreferencesKey("min_duration_ms")
             val AUDIO_OFFLOAD_ENABLED = booleanPreferencesKey("audio_offload_enabled")
+            val THEME_MODE = stringPreferencesKey("theme_mode")
+            val THEME_ONLY_ON_NOW_PLAYING = booleanPreferencesKey("theme_only_on_now_playing")
+            val FORCE_DARK_NOW_PLAYING = booleanPreferencesKey("force_dark_now_playing")
+            val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
+            val LAST_THEME_SEED = intPreferencesKey("last_theme_seed")
         }
 
         companion object {
             const val DEFAULT_MIN_DURATION_MS = 30_000L
             const val DEFAULT_AUDIO_OFFLOAD_ENABLED = true
+            const val DEFAULT_THEME_SEED = 0xFF6750A4.toInt()
         }
     }

@@ -1,5 +1,7 @@
 package com.amir.musicplayer.di
 
+import com.amir.musicplayer.data.local.artwork.AlbumArtBitmapLoader
+import com.amir.musicplayer.data.local.artwork.ArtworkLoader
 import com.amir.musicplayer.data.local.mediastore.AudioTrackSource
 import com.amir.musicplayer.data.local.mediastore.LibrarySyncManager
 import com.amir.musicplayer.data.local.mediastore.MediaStoreAudioSource
@@ -28,6 +30,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindSettingsRepository(impl: DataStoreSettingsRepository): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAlbumArtBitmapLoader(impl: ArtworkLoader): AlbumArtBitmapLoader
 
     @Binds
     @Singleton
