@@ -1,0 +1,366 @@
+package com.amir.musicplayer.ui.settings
+
+import android.content.res.Configuration
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amir.musicplayer.BuildConfig
+import com.amir.musicplayer.R
+import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.ui.theme.SoulPlayTheme
+
+private val MIN_DURATION_OPTIONS_SEC = listOf(0, 15, 30, 60)
+
+/** Stateful route for the Settings screen. */
+@Composable
+fun SettingsRoute(
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    SettingsScreen(
+        uiState = uiState,
+        bottomContentPadding = bottomContentPadding,
+        onBack = onBack,
+        onThemeModeSelected = viewModel::onThemeModeSelected,
+        onThemeOnlyOnNowPlayingChanged = viewModel::onThemeOnlyOnNowPlayingChanged,
+        onForceDarkNowPlayingChanged = viewModel::onForceDarkNowPlayingChanged,
+        onAudioOffloadChanged = viewModel::onAudioOffloadChanged,
+        onMinDurationSelected = viewModel::onMinDurationSecondsSelected,
+        onVisualizerEnabledChanged = viewModel::onVisualizerEnabledChanged,
+        onRescanLibrary = viewModel::onRescanLibrary,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Organized settings screen covering Theme, Playback, Library, Visualizer, and About.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    uiState: SettingsUiState,
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemeOnlyOnNowPlayingChanged: (Boolean) -> Unit,
+    onForceDarkNowPlayingChanged: (Boolean) -> Unit,
+    onAudioOffloadChanged: (Boolean) -> Unit,
+    onMinDurationSelected: (Int) -> Unit,
+    onVisualizerEnabledChanged: (Boolean) -> Unit,
+    onRescanLibrary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = { SettingsTopBar(onBack = onBack) },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            contentPadding = PaddingValues(bottom = bottomContentPadding + 24.dp),
+        ) {
+            item(key = "section_theme") {
+                ThemeSettingsSection(
+                    uiState = uiState,
+                    onThemeModeSelected = onThemeModeSelected,
+                    onThemeOnlyOnNowPlayingChanged = onThemeOnlyOnNowPlayingChanged,
+                    onForceDarkNowPlayingChanged = onForceDarkNowPlayingChanged,
+                )
+            }
+            item(key = "section_playback") {
+                PlaybackSettingsSection(
+                    audioOffloadEnabled = uiState.audioOffloadEnabled,
+                    onAudioOffloadChanged = onAudioOffloadChanged,
+                )
+            }
+            item(key = "section_library") {
+                LibrarySettingsSection(
+                    minDurationSeconds = uiState.minDurationSeconds,
+                    onMinDurationSelected = onMinDurationSelected,
+                    onRescanLibrary = onRescanLibrary,
+                )
+            }
+            item(key = "section_visualizer") {
+                VisualizerSettingsSection(
+                    visualizerEnabled = uiState.visualizerEnabled,
+                    onVisualizerEnabledChanged = onVisualizerEnabledChanged,
+                )
+            }
+            item(key = "section_about") {
+                AboutSettingsSection()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsTopBar(onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(text = stringResource(R.string.settings_title)) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.navigate_back_cd),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun ThemeSettingsSection(
+    uiState: SettingsUiState,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemeOnlyOnNowPlayingChanged: (Boolean) -> Unit,
+    onForceDarkNowPlayingChanged: (Boolean) -> Unit,
+) {
+    SectionHeader(title = stringResource(R.string.settings_section_theme))
+    ThemeModeSelector(selected = uiState.themeMode, onSelected = onThemeModeSelected)
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_theme_only_now_playing),
+        subtitle = stringResource(R.string.settings_theme_only_now_playing_desc),
+        checked = uiState.themeOnlyOnNowPlaying,
+        enabled = uiState.themeMode == ThemeMode.ALBUM_ART,
+        onCheckedChange = onThemeOnlyOnNowPlayingChanged,
+    )
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_force_dark_now_playing),
+        subtitle = stringResource(R.string.settings_force_dark_now_playing_desc),
+        checked = uiState.forceDarkNowPlaying,
+        onCheckedChange = onForceDarkNowPlayingChanged,
+    )
+    HorizontalDivider()
+}
+
+@Composable
+private fun PlaybackSettingsSection(
+    audioOffloadEnabled: Boolean,
+    onAudioOffloadChanged: (Boolean) -> Unit,
+) {
+    SectionHeader(title = stringResource(R.string.settings_section_playback))
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_audio_offload),
+        subtitle = stringResource(R.string.settings_audio_offload_desc),
+        checked = audioOffloadEnabled,
+        onCheckedChange = onAudioOffloadChanged,
+    )
+    HorizontalDivider()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibrarySettingsSection(
+    minDurationSeconds: Int,
+    onMinDurationSelected: (Int) -> Unit,
+    onRescanLibrary: () -> Unit,
+) {
+    SectionHeader(title = stringResource(R.string.settings_section_library))
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            text = stringResource(R.string.settings_min_duration),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        FlowRow(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MIN_DURATION_OPTIONS_SEC.forEach { seconds ->
+                val label =
+                    if (seconds == 0) {
+                        stringResource(R.string.settings_min_duration_off)
+                    } else {
+                        stringResource(R.string.settings_min_duration_value, seconds)
+                    }
+                FilterChip(
+                    selected = minDurationSeconds == seconds,
+                    onClick = { onMinDurationSelected(seconds) },
+                    label = { Text(text = label) },
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = onRescanLibrary,
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null)
+            Text(
+                text = stringResource(R.string.settings_rescan_now),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun VisualizerSettingsSection(
+    visualizerEnabled: Boolean,
+    onVisualizerEnabledChanged: (Boolean) -> Unit,
+) {
+    SectionHeader(title = stringResource(R.string.settings_section_visualizer))
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_visualizer_enabled),
+        subtitle = stringResource(R.string.settings_visualizer_enabled_desc),
+        checked = visualizerEnabled,
+        onCheckedChange = onVisualizerEnabledChanged,
+    )
+    HorizontalDivider()
+}
+
+@Composable
+private fun AboutSettingsSection() {
+    SectionHeader(title = stringResource(R.string.settings_section_about))
+    ListItem(
+        headlineContent = {
+            Text(text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
+        },
+        supportingContent = {
+            Text(text = stringResource(R.string.settings_about_privacy))
+        },
+    )
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun ThemeModeSelector(
+    selected: ThemeMode,
+    onSelected: (ThemeMode) -> Unit,
+) {
+    val options =
+        listOf(
+            Triple(
+                ThemeMode.ALBUM_ART,
+                R.string.settings_theme_mode_album_art,
+                R.string.settings_theme_mode_album_art_desc,
+            ),
+            Triple(
+                ThemeMode.SYSTEM_DYNAMIC,
+                R.string.settings_theme_mode_system,
+                R.string.settings_theme_mode_system_desc,
+            ),
+            Triple(
+                ThemeMode.STATIC,
+                R.string.settings_theme_mode_static,
+                R.string.settings_theme_mode_static_desc,
+            ),
+        )
+    options.forEach { (mode, titleRes, descRes) ->
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.RadioButton) { onSelected(mode) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected == mode, onClick = null)
+            Column(modifier = Modifier.padding(start = 12.dp)) {
+                Text(text = stringResource(titleRes), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(descRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    ListItem(
+        modifier =
+            Modifier.clickable(
+                enabled = enabled,
+                role = Role.Switch,
+                onClick = { onCheckedChange(!checked) },
+            ),
+        headlineContent = { Text(text = title) },
+        supportingContent = { Text(text = subtitle) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+            )
+        },
+    )
+}
+
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Large Font", fontScale = 2.0f)
+@Composable
+private fun SettingsScreenPreview() {
+    SoulPlayTheme {
+        SettingsScreen(
+            uiState = SettingsUiState(),
+            bottomContentPadding = 0.dp,
+            onBack = {},
+            onThemeModeSelected = {},
+            onThemeOnlyOnNowPlayingChanged = {},
+            onForceDarkNowPlayingChanged = {},
+            onAudioOffloadChanged = {},
+            onMinDurationSelected = {},
+            onVisualizerEnabledChanged = {},
+            onRescanLibrary = {},
+        )
+    }
+}

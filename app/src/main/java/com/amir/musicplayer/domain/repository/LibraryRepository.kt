@@ -21,6 +21,9 @@ interface LibraryRepository {
     /** Emits tracks belonging to [albumId] ordered by disc and track number. */
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>>
 
+    /** Emits tracks belonging to [artistId] ordered by album, disc, and track number. */
+    fun observeTracksByArtist(artistId: Long): Flow<List<Track>>
+
     /** Emits all aggregated albums sorted by title. */
     fun observeAlbums(): Flow<List<Album>>
 

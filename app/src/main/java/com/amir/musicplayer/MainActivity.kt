@@ -10,10 +10,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.amir.musicplayer.ui.library.LibraryRoute
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.ui.library.LibraryViewModel
+import com.amir.musicplayer.ui.navigation.AppRoot
 import com.amir.musicplayer.ui.permission.PermissionGate
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
+import com.amir.musicplayer.ui.theme.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -25,7 +27,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SoulPlayTheme {
+            val themeViewModel: ThemeViewModel = hiltViewModel()
+            val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
+
+            SoulPlayTheme(themeState = themeState) {
                 val libraryViewModel: LibraryViewModel = hiltViewModel()
                 var revocationSignal by remember { mutableIntStateOf(0) }
 
@@ -39,7 +44,10 @@ class MainActivity : ComponentActivity() {
                     revocationSignal = revocationSignal,
                     onPermissionGranted = libraryViewModel::onPermissionGranted,
                 ) {
-                    LibraryRoute(viewModel = libraryViewModel)
+                    AppRoot(
+                        libraryViewModel = libraryViewModel,
+                        themeState = themeState,
+                    )
                 }
             }
         }

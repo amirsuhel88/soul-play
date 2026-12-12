@@ -1,0 +1,266 @@
+package com.amir.musicplayer.ui.detail
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amir.musicplayer.R
+import com.amir.musicplayer.data.local.artwork.AlbumArt
+import com.amir.musicplayer.ui.components.AlbumThumbnail
+import com.amir.musicplayer.ui.components.TrackRow
+import com.amir.musicplayer.ui.library.TrackUiModel
+import com.amir.musicplayer.ui.theme.SoulPlayTheme
+
+private val DETAIL_ART_SIZE = 128.dp
+private val DETAIL_ART_RADIUS = 16.dp
+private val SCREEN_PADDING = 16.dp
+private const val CONTENT_TYPE_HEADER = "header"
+private const val CONTENT_TYPE_TRACK = "track"
+
+/** Stateful route for the album detail screen. */
+@Composable
+fun AlbumDetailRoute(
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AlbumDetailViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    AlbumDetailScreen(
+        uiState = uiState,
+        bottomContentPadding = bottomContentPadding,
+        onBack = onBack,
+        onPlayAll = viewModel::playAll,
+        onTrackClick = viewModel::onTrackSelected,
+        onToggleFavorite = viewModel::onToggleFavorite,
+        modifier = modifier,
+    )
+}
+
+/** Displays album metadata and playable track list. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AlbumDetailScreen(
+    uiState: AlbumDetailUiState,
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    onPlayAll: () -> Unit,
+    onTrackClick: (Int) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            AlbumDetailTopBar(
+                title = (uiState as? AlbumDetailUiState.Content)?.title,
+                onBack = onBack,
+            )
+        },
+    ) { innerPadding ->
+        AlbumDetailBody(
+            uiState = uiState,
+            bottomContentPadding = bottomContentPadding,
+            onPlayAll = onPlayAll,
+            onTrackClick = onTrackClick,
+            onToggleFavorite = onToggleFavorite,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlbumDetailTopBar(
+    title: String?,
+    onBack: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            val resolved =
+                title?.ifBlank { stringResource(R.string.unknown_album) }
+                    ?: stringResource(R.string.library_tab_albums)
+            Text(text = resolved, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.navigate_back_cd),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun AlbumDetailBody(
+    uiState: AlbumDetailUiState,
+    bottomContentPadding: Dp,
+    onPlayAll: () -> Unit,
+    onTrackClick: (Int) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (uiState) {
+        AlbumDetailUiState.Loading -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+
+        is AlbumDetailUiState.Content -> {
+            LazyColumn(
+                modifier = modifier,
+                contentPadding = PaddingValues(bottom = bottomContentPadding + SCREEN_PADDING),
+            ) {
+                item(key = "album_header_${uiState.albumId}", contentType = CONTENT_TYPE_HEADER) {
+                    AlbumHeader(state = uiState, onPlayAll = onPlayAll)
+                }
+                itemsIndexed(
+                    items = uiState.tracks,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> CONTENT_TYPE_TRACK },
+                ) { index, track ->
+                    TrackRow(
+                        track = track,
+                        isPlaying = track.id == uiState.activeTrackId,
+                        onClick = { onTrackClick(index) },
+                        onToggleFavorite = { onToggleFavorite(track.id) },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumHeader(
+    state: AlbumDetailUiState.Content,
+    onPlayAll: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(SCREEN_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumThumbnail(
+            albumArt = state.albumArt,
+            size = DETAIL_ART_SIZE,
+            cornerRadius = DETAIL_ART_RADIUS,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = state.title.ifBlank { stringResource(R.string.unknown_album) },
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = state.artistName.ifBlank { stringResource(R.string.unknown_artist) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    pluralStringResource(
+                        R.plurals.library_album_tracks_count,
+                        state.tracks.size,
+                        state.tracks.size,
+                    ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = onPlayAll,
+                enabled = state.tracks.isNotEmpty(),
+            ) {
+                Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+                Text(text = stringResource(R.string.library_play_all))
+            }
+        }
+    }
+}
+
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Large Font", fontScale = 2.0f)
+@Composable
+private fun AlbumDetailScreenPreview() {
+    SoulPlayTheme {
+        AlbumDetailScreen(
+            uiState =
+                AlbumDetailUiState.Content(
+                    albumId = 1L,
+                    title = "Midnight Horizons",
+                    artistName = "Aether",
+                    albumArt = AlbumArt(albumId = 1L, trackUri = "", albumTitle = "Midnight Horizons"),
+                    tracks =
+                        listOf(
+                            TrackUiModel(
+                                id = 1L,
+                                title = "Aurora",
+                                artistName = "Aether",
+                                albumTitle = "Midnight Horizons",
+                                formattedDuration = "3:42",
+                                albumArt = AlbumArt(1L, "", "Midnight Horizons"),
+                                isFavorite = true,
+                            ),
+                        ),
+                    activeTrackId = 1L,
+                ),
+            bottomContentPadding = 0.dp,
+            onBack = {},
+            onPlayAll = {},
+            onTrackClick = {},
+            onToggleFavorite = {},
+        )
+    }
+}

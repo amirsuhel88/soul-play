@@ -37,7 +37,7 @@ private const val STATE_SUBSCRIPTION_TIMEOUT_MS = 5_000L
 private const val MILLIS_PER_SECOND = 1_000L
 
 /**
- * ViewModel exposing Room-backed tracks, albums, artists, and MediaStore scan controls.
+ * ViewModel exposing Room-backed tracks, albums, artists, search filtering, and MediaStore scan controls.
  */
 @HiltViewModel
 class LibraryViewModel
@@ -46,11 +46,13 @@ class LibraryViewModel
         observeLibrary: ObserveLibraryUseCase,
         private val rescanLibrary: RescanLibraryUseCase,
         private val toggleFavorite: ToggleFavoriteUseCase,
-        private val settingsRepository: SettingsRepository,
+        settingsRepository: SettingsRepository,
         private val syncController: LibrarySyncController,
         private val playerController: PlayerController,
     ) : ViewModel() {
         private val selectedTab = MutableStateFlow(LibraryTab.SONGS)
+        private val searchQuery = MutableStateFlow("")
+        private val isSearchExpanded = MutableStateFlow(false)
         private val transientError = MutableStateFlow<Int?>(null)
         private val _permissionRevokedEvents = Channel<Unit>(Channel.CONFLATED)
 
@@ -60,7 +62,7 @@ class LibraryViewModel
         /** Current playback state exposed by [PlayerController]. */
         val playbackState: StateFlow<PlaybackState> = playerController.state
 
-        /** High-frequency playback position stream collected only by the seek bar. */
+        /** High-frequency playback position stream collected only by seek controls. */
         val positionState: StateFlow<PositionState> = playerController.position
 
         /** Currently playing track exposed by [PlayerController]. */
@@ -76,7 +78,7 @@ class LibraryViewModel
             }
 
         private val libraryStreams = observeLibrary()
-        private var currentDomainTracks: List<Track> = emptyList()
+        private var currentVisibleTracks: List<Track> = emptyList()
 
         init {
             libraryStreams.scanState
@@ -87,34 +89,68 @@ class LibraryViewModel
                 }.launchIn(viewModelScope)
         }
 
+        private val mappedCollections =
+            combine(
+                libraryStreams.tracks,
+                libraryStreams.albums,
+                libraryStreams.artists,
+                searchQuery,
+            ) { tracks, albums, artists, query ->
+                val trimmed = query.trim()
+                val visibleTracks =
+                    if (trimmed.isEmpty()) {
+                        tracks
+                    } else {
+                        tracks.filter { track ->
+                            track.title.contains(trimmed, ignoreCase = true) ||
+                                track.artistName.contains(trimmed, ignoreCase = true) ||
+                                track.albumTitle.contains(trimmed, ignoreCase = true)
+                        }
+                    }
+                currentVisibleTracks = visibleTracks
+                Triple(
+                    visibleTracks.map { it.toUiModel() },
+                    albums.map { it.toUiModel() },
+                    artists.map { it.toUiModel() },
+                )
+            }
+
+        private val uiControls =
+            combine(
+                settingsRepository.observeMinDurationMs(),
+                selectedTab,
+                searchQuery,
+                isSearchExpanded,
+                transientError,
+            ) { minDurationMs, tab, query, searchActive, actionErrorRes ->
+                UiControlsSnapshot(
+                    minDurationSeconds = (minDurationMs / MILLIS_PER_SECOND).toInt(),
+                    selectedTab = tab,
+                    searchQuery = query,
+                    isSearchExpanded = searchActive,
+                    actionErrorRes = actionErrorRes,
+                )
+            }
+
         /** Reactive UI state backed by Room flows and MediaStore scan state. */
         val uiState: StateFlow<LibraryUiState> =
             combine(
-                combine(
-                    libraryStreams.tracks,
-                    libraryStreams.albums,
-                    libraryStreams.artists,
-                ) { tracks, albums, artists ->
-                    currentDomainTracks = tracks
-                    Triple(
-                        tracks.map { it.toUiModel() },
-                        albums.map { it.toUiModel() },
-                        artists.map { it.toUiModel() },
-                    )
-                },
+                mappedCollections,
                 libraryStreams.scanState,
-                settingsRepository.observeMinDurationMs(),
-                selectedTab,
-                transientError,
-            ) { (tracks, albums, artists), scanState, minDurationMs, tab, actionErrorRes ->
-                val banner = resolveBanner(scanState = scanState, actionErrorRes = actionErrorRes)
+                uiControls,
+                playerController.currentTrack.map { it?.id },
+            ) { (tracks, albums, artists), scanState, controls, activeTrackId ->
+                val banner = resolveBanner(scanState = scanState, actionErrorRes = controls.actionErrorRes)
                 LibraryUiState.Ready(
                     tracks = tracks,
                     albums = albums,
                     artists = artists,
-                    selectedTab = tab,
-                    minDurationSeconds = (minDurationMs / MILLIS_PER_SECOND).toInt(),
+                    selectedTab = controls.selectedTab,
+                    minDurationSeconds = controls.minDurationSeconds,
                     scanBanner = banner,
+                    searchQuery = controls.searchQuery,
+                    isSearchExpanded = controls.isSearchExpanded,
+                    activeTrackId = activeTrackId,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -128,9 +164,22 @@ class LibraryViewModel
             syncController.startIfNeeded()
         }
 
-        /** Switches the visible tab in the temporary Phase 1 library screen. */
+        /** Switches the visible tab in the library screen. */
         fun selectTab(tab: LibraryTab) {
             selectedTab.value = tab
+        }
+
+        /** Updates the active search filter query. */
+        fun onSearchQueryChange(query: String) {
+            searchQuery.value = query
+        }
+
+        /** Expands or collapses the inline library search field, clearing query when closed. */
+        fun onSearchExpandedChange(expanded: Boolean) {
+            isSearchExpanded.value = expanded
+            if (!expanded) {
+                searchQuery.value = ""
+            }
         }
 
         /** Requests an immediate MediaStore-to-Room rescan. */
@@ -160,7 +209,7 @@ class LibraryViewModel
 
         /** Starts playback from the visible song list at [index]. */
         fun onTrackSelected(index: Int) {
-            val tracks = currentDomainTracks
+            val tracks = currentVisibleTracks
             if (index !in tracks.indices) return
             playerController.play(tracks = tracks, startIndex = index)
         }
@@ -224,4 +273,12 @@ class LibraryViewModel
                 AppError.ScanFailed -> R.string.error_scan_failed
                 AppError.StorageFailed -> R.string.error_storage_failed
             }
+
+        private data class UiControlsSnapshot(
+            val minDurationSeconds: Int,
+            val selectedTab: LibraryTab,
+            val searchQuery: String,
+            val isSearchExpanded: Boolean,
+            val actionErrorRes: Int?,
+        )
     }

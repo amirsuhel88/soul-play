@@ -9,12 +9,22 @@
     <string name="permission_grant_button">Grant access</string>
     <string name="permission_open_settings_button">Open settings</string>
 
-    <!-- Library temporary screen (Phase 1) -->
+    <!-- Library & navigation (Phase 3) -->
     <string name="library_title">Soul Play</string>
     <string name="library_tab_songs">Songs</string>
     <string name="library_tab_albums">Albums</string>
     <string name="library_tab_artists">Artists</string>
+    <string name="library_tab_playlists">Playlists</string>
+    <string name="library_search_action">Search songs</string>
+    <string name="library_search_placeholder">Search songs or artists…</string>
+    <string name="library_search_clear_cd">Clear search</string>
+    <string name="library_search_empty">No matching songs found</string>
+    <string name="library_settings_action">Settings</string>
     <string name="library_rescan_action">Rescan library</string>
+    <string name="library_play_all">Play all</string>
+    <string name="library_playlists_coming_soon_title">Playlists are coming soon</string>
+    <string name="library_playlists_coming_soon_body">Custom playlists and smart queues will arrive in the next milestone.</string>
+    <string name="navigate_back_cd">Navigate back</string>
     <string name="library_scanning_initial">Scanning device audio…</string>
     <plurals name="library_scanning_status">
         <item quantity="one">Scanning device audio (%1$d track found)…</item>
@@ -58,4 +68,48 @@
     <string name="playback_seek_cd">Track position</string>
     <string name="playback_error_skipped_unplayable">Skipped an unplayable track</string>
     <string name="playback_error_generic">Unable to play selected audio files.</string>
+
+    <!-- Now Playing sheet & visualizer (Phase 3) -->
+    <string name="now_playing_expand_action">Expand player</string>
+    <string name="now_playing_collapse_action">Collapse player</string>
+    <string name="now_playing_expanded_state">Now Playing expanded</string>
+    <string name="now_playing_collapsed_state">Now Playing collapsed</string>
+    <string name="now_playing_queue_title">Up next</string>
+    <string name="now_playing_queue_empty">Queue is empty</string>
+    <string name="now_playing_queue_cd">Toggle queue</string>
+    <string name="now_playing_lyrics_cd">Lyrics</string>
+    <string name="now_playing_equalizer_cd">Equalizer</string>
+    <string name="now_playing_more_cd">More options</string>
+    <string name="now_playing_lyrics_coming_soon">Synchronized lyrics are coming in a future update</string>
+    <string name="now_playing_equalizer_coming_soon">Audio equalizer is coming in a future update</string>
+    <string name="visualizer_seek_cd">Audio waveform scrubber</string>
+
+    <!-- Settings screen (Phase 3) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_theme">Appearance &amp; Theme</string>
+    <string name="settings_theme_mode_label">Theme source</string>
+    <string name="settings_theme_mode_album_art">Album art</string>
+    <string name="settings_theme_mode_album_art_desc">Extract dynamic colors from the current song cover</string>
+    <string name="settings_theme_mode_system">System wallpaper</string>
+    <string name="settings_theme_mode_system_desc">Follow Material You wallpaper colors (Android 12+)</string>
+    <string name="settings_theme_mode_static">Static Soul Play</string>
+    <string name="settings_theme_mode_static_desc">Use the classic Soul Play palette everywhere</string>
+    <string name="settings_theme_only_now_playing">Theme only on Now Playing</string>
+    <string name="settings_theme_only_now_playing_desc">Keep library screens neutral while coloring the player</string>
+    <string name="settings_force_dark_now_playing">Always dark Now Playing</string>
+    <string name="settings_force_dark_now_playing_desc">Use a dark cinematic palette on the expanded player</string>
+    <string name="settings_section_playback">Playback</string>
+    <string name="settings_audio_offload">Hardware audio offload</string>
+    <string name="settings_audio_offload_desc">Save battery on supported formats (pauses live PCM FFT)</string>
+    <string name="settings_section_library">Library</string>
+    <string name="settings_min_duration">Minimum track duration</string>
+    <string name="settings_min_duration_value">%1$d seconds</string>
+    <string name="settings_min_duration_off">Include all audio files (0 s)</string>
+    <string name="settings_rescan_now">Rescan music library</string>
+    <string name="settings_section_visualizer">Visualizer</string>
+    <string name="settings_visualizer_enabled">Live audio visualizer</string>
+    <string name="settings_visualizer_enabled_desc">Render real-time waveform bars on Now Playing</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_version">Soul Play %1$s</string>
+    <string name="settings_about_privacy">Offline-first local music player. Zero tracking or background network access.</string>
 </resources>

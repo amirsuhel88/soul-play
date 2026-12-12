@@ -8,12 +8,13 @@ import com.amir.musicplayer.domain.model.Artist
 import com.amir.musicplayer.domain.model.Track
 
 /**
- * Selectable tabs in the temporary Phase 1 library verification screen.
+ * Selectable library sections in the main app shell.
  */
 enum class LibraryTab {
     SONGS,
     ALBUMS,
     ARTISTS,
+    PLAYLISTS,
 }
 
 /**
@@ -49,7 +50,7 @@ data class TrackUiModel(
 )
 
 /**
- * Immutable UI representation of an album row.
+ * Immutable UI representation of an album card.
  */
 @Immutable
 data class AlbumUiModel(
@@ -72,13 +73,13 @@ data class ArtistUiModel(
 )
 
 /**
- * Sealed UI state for the Phase 1 library screen.
+ * Sealed UI state for the library screen.
  */
 sealed interface LibraryUiState {
     /** Initial database stream loading state before Room emits its first snapshot. */
     data object Loading : LibraryUiState
 
-    /** Library data emitted from Room alongside current scan banner state. */
+    /** Library data emitted from Room alongside current scan banner and search state. */
     @Immutable
     data class Ready(
         val tracks: List<TrackUiModel>,
@@ -87,6 +88,9 @@ sealed interface LibraryUiState {
         val selectedTab: LibraryTab,
         val minDurationSeconds: Int,
         val scanBanner: ScanBannerState,
+        val searchQuery: String = "",
+        val isSearchExpanded: Boolean = false,
+        val activeTrackId: Long? = null,
     ) : LibraryUiState
 }
 

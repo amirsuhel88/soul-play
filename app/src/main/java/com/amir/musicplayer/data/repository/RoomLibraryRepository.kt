@@ -51,6 +51,11 @@ class RoomLibraryRepository
                 .observeByAlbum(albumId)
                 .map { rows -> rows.map { it.toDomain() } }
 
+        override fun observeTracksByArtist(artistId: Long): Flow<List<Track>> =
+            trackDao
+                .observeByArtist(artistId)
+                .map { rows -> rows.map { it.toDomain() } }
+
         override fun observeAlbums(): Flow<List<Album>> =
             libraryDao
                 .observeAlbums()

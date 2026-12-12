@@ -39,6 +39,17 @@ interface TrackDao {
         SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
         FROM tracks
         LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.artistId = :artistId
+        ORDER BY tracks.albumTitle COLLATE NOCASE ASC, tracks.discNumber ASC, tracks.trackNumber ASC
+        """,
+    )
+    fun observeByArtist(artistId: Long): Flow<List<TrackWithFavorite>>
+
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
         WHERE tracks.title LIKE '%' || :query || '%'
            OR tracks.artistName LIKE '%' || :query || '%'
         ORDER BY tracks.title COLLATE NOCASE ASC
