@@ -25,6 +25,16 @@ interface TrackDao {
 
     @Query(
         """
+        SELECT tracks.*, 1 AS isFavorite
+        FROM tracks
+        INNER JOIN favorites ON tracks.id = favorites.trackId
+        ORDER BY favorites.addedAtEpochMs DESC
+        """,
+    )
+    fun observeFavorites(): Flow<List<TrackWithFavorite>>
+
+    @Query(
+        """
         SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
         FROM tracks
         LEFT JOIN favorites ON tracks.id = favorites.trackId

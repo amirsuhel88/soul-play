@@ -3,8 +3,10 @@ package com.amir.musicplayer.di
 import android.content.Context
 import androidx.room.Room
 import com.amir.musicplayer.data.local.db.AppDatabase
+import com.amir.musicplayer.data.local.db.DatabaseMigrations
 import com.amir.musicplayer.data.local.db.dao.FavoriteDao
 import com.amir.musicplayer.data.local.db.dao.LibraryDao
+import com.amir.musicplayer.data.local.db.dao.PlaylistDao
 import com.amir.musicplayer.data.local.db.dao.TrackDao
 import dagger.Module
 import dagger.Provides
@@ -25,6 +27,7 @@ object DatabaseModule {
     ): AppDatabase =
         Room
             .databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
+            .addMigrations(DatabaseMigrations.MIGRATION_1_2)
             .build()
 
     @Provides
@@ -35,4 +38,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFavoriteDao(database: AppDatabase): FavoriteDao = database.favoriteDao()
+
+    @Provides
+    fun providePlaylistDao(database: AppDatabase): PlaylistDao = database.playlistDao()
 }

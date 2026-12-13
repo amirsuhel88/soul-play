@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
 import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakePlaylistRepository
 import com.amir.musicplayer.testing.aTrack
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import org.robolectric.annotation.Config
 class MediaLibraryBrowserTest {
     private lateinit var appContext: Context
     private lateinit var repo: FakeLibraryRepository
+    private lateinit var playlistRepo: FakePlaylistRepository
     private lateinit var browser: MediaLibraryBrowser
 
     @Before
@@ -40,6 +42,7 @@ class MediaLibraryBrowserTest {
                             albumId = if (idx <= 30) 100L else 200L,
                             albumTitle = if (idx <= 30) "Solaris Album" else "Midnight Album",
                             durationMs = 180_000L,
+                            isFavorite = idx == 1,
                         )
                     }
                 albumsFlow.value =
@@ -53,7 +56,11 @@ class MediaLibraryBrowserTest {
                         Artist(20L, "Artist B", 25, 1),
                     )
             }
-        browser = MediaLibraryBrowser(appContext, repo)
+        playlistRepo =
+            FakePlaylistRepository().apply {
+                availableTracks = repo.tracksFlow.value
+            }
+        browser = MediaLibraryBrowser(appContext, repo, playlistRepo)
     }
 
     @Test
@@ -115,7 +122,21 @@ class MediaLibraryBrowserTest {
     fun `unknown parentId returns null and voice search caps at 50 matches`() =
         runTest {
             assertNull(browser.getChildren("unknown-folder", page = 0, pageSize = 10))
-            assertTrue(browser.getChildren(MediaLibraryBrowser.ID_PLAYLISTS, page = 0, pageSize = 10)!!.isEmpty())
+            val playlists = browser.getChildren(MediaLibraryBrowser.ID_PLAYLISTS, page = 0, pageSize = 10)!!
+            assertEquals(listOf(MediaLibraryBrowser.ID_PLAYLIST_FAVORITES), playlists.map { it.mediaId })
+
+            val favorites =
+                browser.getChildren(MediaLibraryBrowser.ID_PLAYLIST_FAVORITES, page = 0, pageSize = 10)!!
+            assertEquals(listOf("1"), favorites.map { it.mediaId })
+
+            playlistRepo.createPlaylist(title = "Chill", initialTrackIds = listOf(2L, 3L))
+            val updatedPlaylists = browser.getChildren(MediaLibraryBrowser.ID_PLAYLISTS, page = 0, pageSize = 10)!!
+            assertEquals(
+                listOf(MediaLibraryBrowser.ID_PLAYLIST_FAVORITES, "playlist:1"),
+                updatedPlaylists.map { it.mediaId },
+            )
+            val chillTracks = browser.getChildren("playlist:1", page = 0, pageSize = 10)!!
+            assertEquals(listOf("2", "3"), chillTracks.map { it.mediaId })
 
             val voiceMatches = browser.searchForPlayback("Album")
             assertEquals(50, voiceMatches.size)

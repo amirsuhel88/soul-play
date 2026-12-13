@@ -16,6 +16,7 @@ import androidx.media3.test.utils.FakePlayer
 import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakePlaybackResumptionStore
+import com.amir.musicplayer.testing.FakePlaylistRepository
 import com.amir.musicplayer.testing.aTrack
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.guava.await
@@ -54,7 +55,7 @@ class PlaybackSessionCallbackTest {
                         context = appContext,
                         libraryRepository = repo,
                         playbackResumptionStore = FakePlaybackResumptionStore(),
-                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo, FakePlaylistRepository()),
                         scope = TestScope(UnconfinedTestDispatcher()),
                     ),
                 ).setId(UUID.randomUUID().toString())
@@ -362,7 +363,7 @@ class PlaybackSessionCallbackTest {
             context = appContext,
             libraryRepository = repo,
             playbackResumptionStore = resumptionStore,
-            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo, FakePlaylistRepository()),
             scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
         )
 

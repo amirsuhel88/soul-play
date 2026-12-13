@@ -8,7 +8,9 @@ import com.amir.musicplayer.domain.model.AppError
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.ScanState
 import com.amir.musicplayer.domain.model.Track
+import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
+import com.amir.musicplayer.domain.repository.PlaylistRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ObserveLibraryUseCase
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
@@ -37,8 +39,14 @@ import javax.inject.Inject
 private const val STATE_SUBSCRIPTION_TIMEOUT_MS = 5_000L
 private const val MILLIS_PER_SECOND = 1_000L
 
+/** One-off localized playlist feedback toast/snackbar payload. */
+data class PlaylistToastMessage(
+    @param:StringRes val messageRes: Int,
+    val playlistTitle: String,
+)
+
 /**
- * ViewModel exposing Room-backed tracks, albums, artists, search filtering, and MediaStore scan controls.
+ * ViewModel exposing Room-backed tracks, albums, artists, playlists, search filtering, and scan controls.
  */
 @HiltViewModel
 class LibraryViewModel
@@ -47,6 +55,8 @@ class LibraryViewModel
         observeLibrary: ObserveLibraryUseCase,
         private val rescanLibrary: RescanLibraryUseCase,
         private val toggleFavorite: ToggleFavoriteUseCase,
+        libraryRepository: LibraryRepository,
+        private val playlistRepository: PlaylistRepository,
         settingsRepository: SettingsRepository,
         private val syncController: LibrarySyncController,
         private val playerController: PlayerController,
@@ -58,6 +68,7 @@ class LibraryViewModel
         private val transientError = MutableStateFlow<Int?>(null)
         private val _permissionRevokedEvents = Channel<Unit>(Channel.CONFLATED)
         private val _foregroundServiceRestrictedEvents = Channel<Int>(Channel.CONFLATED)
+        private val _playlistMessageEvents = Channel<PlaylistToastMessage>(Channel.BUFFERED)
 
         /** One-off notifications emitted when a MediaStore operation fails due to revoked permission. */
         val permissionRevokedEvents = _permissionRevokedEvents.receiveAsFlow()
@@ -65,6 +76,10 @@ class LibraryViewModel
         /** One-off prompts emitted when Android restricted background foreground service launch. */
         val foregroundServiceRestrictedEvents: Flow<Int> =
             _foregroundServiceRestrictedEvents.receiveAsFlow()
+
+        /** One-off confirmations when tracks are added to a playlist. */
+        val playlistMessageEvents: Flow<PlaylistToastMessage> =
+            _playlistMessageEvents.receiveAsFlow()
 
         /** Emits `true` after the first-playback notification permission prompt has been handled. */
         val notificationPromptShown: StateFlow<Boolean> =
@@ -158,14 +173,23 @@ class LibraryViewModel
                 )
             }
 
+        private val playlistCollections =
+            combine(
+                playlistRepository.observePlaylists(),
+                libraryRepository.observeFavoriteTracks(),
+            ) { playlists, favoriteTracks ->
+                playlists.map { it.toUiModel() } to favoriteTracks.size
+            }
+
         /** Reactive UI state backed by Room flows and MediaStore scan state. */
         val uiState: StateFlow<LibraryUiState> =
             combine(
                 mappedCollections,
+                playlistCollections,
                 libraryStreams.scanState,
                 uiControls,
                 playerController.currentTrack.map { it?.id },
-            ) { (tracks, albums, artists), scanState, controls, activeTrackId ->
+            ) { (tracks, albums, artists), (playlists, favoritesCount), scanState, controls, activeTrackId ->
                 val banner = resolveBanner(scanState = scanState, actionErrorRes = controls.actionErrorRes)
                 LibraryUiState.Ready(
                     tracks = tracks,
@@ -177,6 +201,8 @@ class LibraryViewModel
                     searchQuery = controls.searchQuery,
                     isSearchExpanded = controls.isSearchExpanded,
                     activeTrackId = activeTrackId,
+                    playlists = playlists,
+                    favoritesCount = favoritesCount,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -284,6 +310,75 @@ class LibraryViewModel
             playerController.setShuffleEnabled(!current)
         }
 
+        /** Creates a new playlist with optional [initialTrackId]. */
+        fun onCreatePlaylist(
+            title: String,
+            initialTrackId: Long? = null,
+        ) {
+            transientError.value = null
+            viewModelScope.launch {
+                val initialIds = listOfNotNull(initialTrackId)
+                when (val outcome = playlistRepository.createPlaylist(title = title, initialTrackIds = initialIds)) {
+                    is Outcome.Success ->
+                        if (initialTrackId != null) {
+                            _playlistMessageEvents.trySend(
+                                PlaylistToastMessage(
+                                    messageRes = R.string.playlists_added_toast,
+                                    playlistTitle = title.trim(),
+                                ),
+                            )
+                        }
+                    is Outcome.Failure -> transientError.value = outcome.error.toMessageRes()
+                }
+            }
+        }
+
+        /** Renames an existing playlist. */
+        fun onRenamePlaylist(
+            playlistId: Long,
+            title: String,
+        ) {
+            transientError.value = null
+            viewModelScope.launch {
+                val outcome = playlistRepository.renamePlaylist(playlistId = playlistId, title = title)
+                if (outcome is Outcome.Failure) {
+                    transientError.value = outcome.error.toMessageRes()
+                }
+            }
+        }
+
+        /** Deletes a user playlist by ID. */
+        fun onDeletePlaylist(playlistId: Long) {
+            transientError.value = null
+            viewModelScope.launch {
+                val outcome = playlistRepository.deletePlaylist(playlistId)
+                if (outcome is Outcome.Failure) {
+                    transientError.value = outcome.error.toMessageRes()
+                }
+            }
+        }
+
+        /** Appends [trackId] to [playlistId] and emits a confirmation toast event. */
+        fun onAddTrackToPlaylist(
+            playlistId: Long,
+            playlistTitle: String,
+            trackId: Long,
+        ) {
+            transientError.value = null
+            viewModelScope.launch {
+                when (val outcome = playlistRepository.addTracks(playlistId = playlistId, trackIds = listOf(trackId))) {
+                    is Outcome.Success ->
+                        _playlistMessageEvents.trySend(
+                            PlaylistToastMessage(
+                                messageRes = R.string.playlists_added_toast,
+                                playlistTitle = playlistTitle,
+                            ),
+                        )
+                    is Outcome.Failure -> transientError.value = outcome.error.toMessageRes()
+                }
+            }
+        }
+
         private fun resolveBanner(
             scanState: ScanState,
             @StringRes actionErrorRes: Int?,
@@ -305,6 +400,7 @@ class LibraryViewModel
                 AppError.PermissionDenied -> R.string.error_permission_revoked
                 AppError.ScanFailed -> R.string.error_scan_failed
                 AppError.StorageFailed -> R.string.error_storage_failed
+                AppError.InvalidInput -> R.string.error_invalid_input
             }
 
         private data class UiControlsSnapshot(

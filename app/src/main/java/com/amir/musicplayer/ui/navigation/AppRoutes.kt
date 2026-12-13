@@ -18,11 +18,15 @@ data class ArtistRoute(
     val artistId: Long,
 )
 
-/** Playlist detail destination (placeholder until Phase 5). */
+/** Playlist detail destination keyed by [playlistId]. */
 @Serializable
 data class PlaylistRoute(
     val playlistId: Long,
 )
+
+/** Smart Favorites playlist detail destination. */
+@Serializable
+data object FavoritesRoute
 
 /** Equalizer destination (placeholder until Phase 6). */
 @Serializable

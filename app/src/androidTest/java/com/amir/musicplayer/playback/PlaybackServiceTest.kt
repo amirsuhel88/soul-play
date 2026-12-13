@@ -21,6 +21,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.amir.musicplayer.data.local.db.AppDatabase
+import com.amir.musicplayer.data.local.db.DatabaseMigrations
 import com.amir.musicplayer.data.local.db.entity.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CompletableDeferred
@@ -69,7 +70,8 @@ class PlaybackServiceTest {
                         targetContext,
                         AppDatabase::class.java,
                         "soul_play_library.db",
-                    ).build()
+                    ).addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                    .build()
 
             withContext(Dispatchers.IO) {
                 val assets = instrumentation.context.assets

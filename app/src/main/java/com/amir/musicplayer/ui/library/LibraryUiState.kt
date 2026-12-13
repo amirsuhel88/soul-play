@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.Playlist
 import com.amir.musicplayer.domain.model.Track
 
 /**
@@ -73,6 +74,17 @@ data class ArtistUiModel(
 )
 
 /**
+ * Immutable UI representation of a user playlist card/row.
+ */
+@Immutable
+data class PlaylistUiModel(
+    val id: Long,
+    val title: String,
+    val trackCount: Int,
+    val albumArt: AlbumArt?,
+)
+
+/**
  * Sealed UI state for the library screen.
  */
 sealed interface LibraryUiState {
@@ -91,6 +103,8 @@ sealed interface LibraryUiState {
         val searchQuery: String = "",
         val isSearchExpanded: Boolean = false,
         val activeTrackId: Long? = null,
+        val playlists: List<PlaylistUiModel> = emptyList(),
+        val favoritesCount: Int = 0,
     ) : LibraryUiState
 }
 
@@ -133,6 +147,21 @@ internal fun Artist.toUiModel(): ArtistUiModel =
         name = name,
         trackCount = trackCount,
         albumCount = albumCount,
+    )
+
+internal fun Playlist.toUiModel(): PlaylistUiModel =
+    PlaylistUiModel(
+        id = id,
+        title = title,
+        trackCount = trackCount,
+        albumArt =
+            firstTrackAlbumId?.let { albumId ->
+                AlbumArt(
+                    albumId = albumId,
+                    trackUri = firstTrackUri ?: artworkUri,
+                    albumTitle = title,
+                )
+            },
     )
 
 internal fun formatDurationMs(durationMs: Long): String {

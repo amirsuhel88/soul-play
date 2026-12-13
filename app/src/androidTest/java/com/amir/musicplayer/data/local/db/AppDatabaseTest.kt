@@ -1,8 +1,10 @@
 package com.amir.musicplayer.data.local.db
 
 import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.amir.musicplayer.data.local.db.entity.TrackEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -133,6 +135,71 @@ class AppDatabaseTest {
 
             assertEquals(1_250, trackDao.observeAll().first().size)
         }
+
+    @Test
+    fun playlistCrudReorderRemoveAndRescanSurvivalWorkCorrectly() =
+        runTest {
+            val trackDao = database.trackDao()
+            val playlistDao = database.playlistDao()
+            val favoriteDao = database.favoriteDao()
+
+            val t1 = testTrack(id = 11L, title = "First", lastSeenScanId = 1L)
+            val t2 = testTrack(id = 22L, title = "Second", lastSeenScanId = 1L)
+            val t3 = testTrack(id = 33L, title = "Third", lastSeenScanId = 1L)
+            trackDao.upsertAll(listOf(t1, t2, t3))
+            favoriteDao.toggle(trackId = 22L, nowEpochMs = 5_000L)
+
+            val favorites = trackDao.observeFavorites().first()
+            assertEquals(listOf(22L), favorites.map { it.track.id })
+
+            val playlistId =
+                playlistDao.createPlaylistWithTracks(
+                    title = "Workout",
+                    initialTrackIds = listOf(11L, 22L),
+                    nowEpochMs = 1_000L,
+                )
+            playlistDao.addTracks(playlistId = playlistId, trackIds = listOf(22L, 33L), nowEpochMs = 2_000L)
+
+            val initialTracks = playlistDao.observePlaylistTracks(playlistId).first()
+            assertEquals(listOf(11L, 22L, 33L), initialTracks.map { it.track.id })
+
+            playlistDao.reorderTracks(playlistId = playlistId, orderedTrackIds = listOf(33L, 11L, 22L))
+            val reordered = playlistDao.observePlaylistTracks(playlistId).first()
+            assertEquals(listOf(33L, 11L, 22L), reordered.map { it.track.id })
+
+            playlistDao.removeTrackAndReindex(playlistId = playlistId, trackId = 11L)
+            val afterRemove = playlistDao.observePlaylistTracks(playlistId).first()
+            assertEquals(listOf(33L, 22L), afterRemove.map { it.track.id })
+
+            // Simulate rescan temporarily dropping t3, then restoring it.
+            trackDao.touchSeen(ids = listOf(22L), scanId = 2L)
+            trackDao.deleteNotSeen(scanId = 2L)
+            assertEquals(listOf(22L), playlistDao.observePlaylistTracks(playlistId).first().map { it.track.id })
+
+            trackDao.upsertAll(listOf(t3.copy(lastSeenScanId = 3L)))
+            assertEquals(listOf(33L, 22L), playlistDao.observePlaylistTracks(playlistId).first().map { it.track.id })
+        }
+
+    @Test
+    fun migrate1To2PreservesFavoritesAndCreatesPlaylistTables() {
+        val helper =
+            MigrationTestHelper(
+                InstrumentationRegistry.getInstrumentation(),
+                AppDatabase::class.java,
+            )
+        val dbName = "migration_1_2_test.db"
+        helper.createDatabase(dbName, 1).use { db ->
+            db.execSQL("INSERT INTO favorites (trackId, addedAtEpochMs) VALUES (42, 12345)")
+        }
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 2, true, DatabaseMigrations.MIGRATION_1_2)
+        migrated.query("SELECT trackId, addedAtEpochMs FROM favorites").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(42L, cursor.getLong(0))
+            assertEquals(12345L, cursor.getLong(1))
+        }
+        migrated.close()
+    }
 
     private fun testTrack(
         id: Long,

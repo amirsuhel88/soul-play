@@ -14,6 +14,7 @@ import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakeLibrarySyncController
 import com.amir.musicplayer.testing.FakePlaybackServiceNoticeStore
 import com.amir.musicplayer.testing.FakePlayerController
+import com.amir.musicplayer.testing.FakePlaylistRepository
 import com.amir.musicplayer.testing.FakeSettingsRepository
 import com.amir.musicplayer.testing.MainDispatcherRule
 import com.amir.musicplayer.testing.aTrack
@@ -201,8 +202,53 @@ class LibraryViewModelTest {
             }
         }
 
+    @Test
+    fun `playlist CRUD and favorites count update ui state and emit toast`() =
+        runTest {
+            val track = aTrack(id = 7L, title = "Solstice", isFavorite = true)
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(track)
+                }
+            val playlistRepo =
+                FakePlaylistRepository().apply {
+                    availableTracks = listOf(track)
+                }
+            val viewModel = createViewModel(repo = repo, playlistRepo = playlistRepo)
+
+            viewModel.uiState.test {
+                val initial = awaitItem() as LibraryUiState.Ready
+                assertEquals(1, initial.favoritesCount)
+                assertTrue(initial.playlists.isEmpty())
+
+                viewModel.playlistMessageEvents.test {
+                    viewModel.onCreatePlaylist(title = "Roadtrip", initialTrackId = 7L)
+                    val toast = awaitItem()
+                    assertEquals(R.string.playlists_added_toast, toast.messageRes)
+                    assertEquals("Roadtrip", toast.playlistTitle)
+                }
+
+                val created = awaitItem() as LibraryUiState.Ready
+                assertEquals(1, created.playlists.size)
+                assertEquals("Roadtrip", created.playlists.first().title)
+                assertEquals(1, created.playlists.first().trackCount)
+
+                val playlistId = created.playlists.first().id
+                viewModel.onRenamePlaylist(playlistId = playlistId, title = "Night Drive")
+                val renamed = awaitItem() as LibraryUiState.Ready
+                assertEquals("Night Drive", renamed.playlists.first().title)
+
+                viewModel.onDeletePlaylist(playlistId)
+                val deleted = awaitItem() as LibraryUiState.Ready
+                assertTrue(deleted.playlists.isEmpty())
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun createViewModel(
         repo: FakeLibraryRepository,
+        playlistRepo: FakePlaylistRepository = FakePlaylistRepository(),
         syncController: FakeLibrarySyncController = FakeLibrarySyncController(),
         playerController: FakePlayerController = FakePlayerController(),
     ): LibraryViewModel =
@@ -210,6 +256,8 @@ class LibraryViewModelTest {
             observeLibrary = ObserveLibraryUseCase(repo),
             rescanLibrary = RescanLibraryUseCase(repo),
             toggleFavorite = ToggleFavoriteUseCase(repo),
+            libraryRepository = repo,
+            playlistRepository = playlistRepo,
             settingsRepository = FakeSettingsRepository(),
             syncController = syncController,
             playerController = playerController,
