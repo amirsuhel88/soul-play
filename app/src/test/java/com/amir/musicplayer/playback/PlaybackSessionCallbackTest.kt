@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import androidx.media3.test.utils.FakePlayer
 import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.testing.FakeLibraryRepository
@@ -19,6 +20,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,7 +61,12 @@ class PlaybackSessionCallbackTest {
                             aTrack(id = 20L, title = "Song Twenty"),
                         )
                 }
-            val callback = PlaybackSessionCallback(repo, TestScope(UnconfinedTestDispatcher(testScheduler)))
+            val callback =
+                PlaybackSessionCallback(
+                    ApplicationProvider.getApplicationContext(),
+                    repo,
+                    TestScope(UnconfinedTestDispatcher(testScheduler)),
+                )
             val clientRequests =
                 listOf(
                     MediaItem
@@ -92,7 +100,12 @@ class PlaybackSessionCallbackTest {
                 FakeLibraryRepository().apply {
                     tracksFlow.value = listOf(aTrack(id = 2L), aTrack(id = 3L))
                 }
-            val callback = PlaybackSessionCallback(repo, TestScope(UnconfinedTestDispatcher(testScheduler)))
+            val callback =
+                PlaybackSessionCallback(
+                    ApplicationProvider.getApplicationContext(),
+                    repo,
+                    TestScope(UnconfinedTestDispatcher(testScheduler)),
+                )
             val clientRequests =
                 listOf(
                     MediaItem.Builder().setMediaId("999").build(),
@@ -120,6 +133,7 @@ class PlaybackSessionCallbackTest {
         runTest {
             val callback =
                 PlaybackSessionCallback(
+                    ApplicationProvider.getApplicationContext(),
                     FakeLibraryRepository(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
@@ -141,6 +155,7 @@ class PlaybackSessionCallbackTest {
         runTest {
             val callback =
                 PlaybackSessionCallback(
+                    ApplicationProvider.getApplicationContext(),
                     FakeLibraryRepository(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
@@ -159,14 +174,92 @@ class PlaybackSessionCallbackTest {
             assertEquals(C.INDEX_UNSET, result.startIndex)
         }
 
-    private fun testControllerInfo(): MediaSession.ControllerInfo =
+    @Test
+    fun `onConnect accepts trusted and own-package controllers and rejects untrusted ones`() =
+        runTest {
+            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
+            val callback =
+                PlaybackSessionCallback(
+                    appContext,
+                    FakeLibraryRepository(),
+                    TestScope(UnconfinedTestDispatcher(testScheduler)),
+                )
+
+            val ownResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = appContext.packageName, isTrusted = false),
+                )
+            assertTrue(ownResult.isAccepted)
+            assertTrue(ownResult.availableSessionCommands.contains(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND))
+
+            val trustedResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = "com.android.systemui", isTrusted = true),
+                )
+            assertTrue(trustedResult.isAccepted)
+
+            val untrustedResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = "com.evil.app", isTrusted = false),
+                )
+            assertFalse(untrustedResult.isAccepted)
+        }
+
+    @Test
+    fun `onCustomCommand toggles favorite for active track`() =
+        runTest {
+            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 42L, isFavorite = false))
+                }
+            val player =
+                FakePlayer().apply {
+                    setMediaItem(aTrack(id = 42L).toMediaItem())
+                }
+            val localSession =
+                MediaSession
+                    .Builder(appContext, player)
+                    .setId(UUID.randomUUID().toString())
+                    .build()
+            try {
+                val callback =
+                    PlaybackSessionCallback(
+                        appContext,
+                        repo,
+                        TestScope(UnconfinedTestDispatcher(testScheduler)),
+                    )
+                val result =
+                    callback
+                        .onCustomCommand(
+                            session = localSession,
+                            controller = testControllerInfo(),
+                            customCommand = PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND,
+                            args = Bundle.EMPTY,
+                        ).await()
+
+                assertEquals(SessionResult.RESULT_SUCCESS, result.resultCode)
+                val updated = repo.tracksFlow.value.first()
+                assertTrue(updated.isFavorite)
+            } finally {
+                localSession.release()
+            }
+        }
+
+    private fun testControllerInfo(
+        packageName: String = "com.amir.musicplayer.test",
+        isTrusted: Boolean = true,
+    ): MediaSession.ControllerInfo =
         MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-            "com.amir.musicplayer.test",
+            packageName,
             0,
             0,
             1,
             1,
-            true,
+            isTrusted,
             Bundle.EMPTY,
             true,
         )

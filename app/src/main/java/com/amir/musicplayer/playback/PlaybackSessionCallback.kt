@@ -1,5 +1,6 @@
 package com.amir.musicplayer.playback
 
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -10,9 +11,11 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.amir.musicplayer.di.MainApplicationScope
+import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.guava.future
 import timber.log.Timber
@@ -28,6 +31,7 @@ import javax.inject.Inject
 class PlaybackSessionCallback
     @Inject
     constructor(
+        @param:ApplicationContext private val context: Context,
         private val libraryRepository: LibraryRepository,
         @param:MainApplicationScope private val scope: CoroutineScope,
     ) : MediaSession.Callback {
@@ -35,9 +39,20 @@ class PlaybackSessionCallback
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            val trusted = isTrustedController(context.packageName, controller)
+            if (!trusted) {
+                Timber.w("Rejecting untrusted MediaSession controller: %s", controller.packageName)
+                return MediaSession.ConnectionResult.reject()
+            }
             Timber.d("MediaSession client connected: %s", controller.packageName)
+            val availableSessionCommands =
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon()
+                    .add(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND)
+                    .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(availableSessionCommands)
                 .build()
         }
 
@@ -47,9 +62,58 @@ class PlaybackSessionCallback
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
-            Timber.w("Ignoring unknown custom command %s from %s", customCommand.customAction, controller.packageName)
-            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            if (!isTrustedController(context.packageName, controller)) {
+                Timber.w(
+                    "Rejecting custom command %s from untrusted %s",
+                    customCommand.customAction,
+                    controller.packageName,
+                )
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return when (customCommand.customAction) {
+                PlaybackSessionCommands.ACTION_TOGGLE_FAVORITE ->
+                    scope.future {
+                        val trackId =
+                            session.player.currentMediaItem
+                                ?.mediaId
+                                ?.toLongOrNull()
+                        if (trackId == null) {
+                            SessionResult(SessionError.ERROR_INVALID_STATE)
+                        } else {
+                            when (val outcome = libraryRepository.toggleFavorite(trackId)) {
+                                is Outcome.Success -> {
+                                    setCustomActions(session = session, isFavorite = outcome.value)
+                                    SessionResult(SessionResult.RESULT_SUCCESS)
+                                }
+                                is Outcome.Failure -> SessionResult(SessionError.ERROR_IO)
+                            }
+                        }
+                    }
+                else -> {
+                    Timber.w(
+                        "Ignoring unknown custom command %s from %s",
+                        customCommand.customAction,
+                        controller.packageName,
+                    )
+                    Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+                }
+            }
         }
+
+        /** Updates custom media button preferences exposed to notifications and external controllers. */
+        fun setCustomActions(
+            session: MediaSession,
+            isFavorite: Boolean,
+        ) {
+            session.setMediaButtonPreferences(
+                listOf(PlaybackSessionCommands.buildFavoriteButton(context, isFavorite)),
+            )
+        }
+
+        internal fun isTrustedController(
+            sessionPackageName: String,
+            controller: MediaSession.ControllerInfo,
+        ): Boolean = controller.packageName == sessionPackageName || controller.isTrusted
 
         override fun onAddMediaItems(
             mediaSession: MediaSession,

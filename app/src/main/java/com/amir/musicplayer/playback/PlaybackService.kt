@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -21,6 +22,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -56,6 +59,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var serviceScope: CoroutineScope? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
+    private val currentTrackIdFlow = MutableStateFlow<Long?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -79,12 +83,28 @@ class PlaybackService : MediaSessionService() {
                 }
         }
 
-        session =
+        val createdSession =
             MediaSession
                 .Builder(this, player)
                 .setCallback(sessionCallback)
                 .setSessionActivity(mainActivityPendingIntent())
                 .build()
+        session = createdSession
+        sessionCallback.setCustomActions(session = createdSession, isFavorite = false)
+
+        scope.launch {
+            combine(
+                currentTrackIdFlow,
+                libraryRepository.observeTracks(),
+            ) { trackId, tracks ->
+                trackId != null && tracks.any { it.id == trackId && it.isFavorite }
+            }.distinctUntilChanged()
+                .collect { isFavorite ->
+                    session?.let { activeSession ->
+                        sessionCallback.setCustomActions(session = activeSession, isFavorite = isFavorite)
+                    }
+                }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -154,6 +174,13 @@ class PlaybackService : MediaSessionService() {
         scope: CoroutineScope,
     ): Player.Listener =
         object : Player.Listener {
+            override fun onMediaItemTransition(
+                mediaItem: MediaItem?,
+                reason: Int,
+            ) {
+                currentTrackIdFlow.value = mediaItem?.mediaId?.toLongOrNull()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
