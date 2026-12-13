@@ -5,9 +5,9 @@
 
 ## Project Dashboard
 - **Overall Completion:** 47%
-- **Active Phase:** Phase 4 — Background Playback, Notifications & System MediaSession (`docs/plan.md` lines `1079–1260`) — Implemented & verified on JVM + `SM-A528B` API 34; Phase 5 ready on confirmation
+- **Active Phase:** Phase 5 — Playlists, Favorites, Shuffle & Queue Logic (`docs/plan.md` lines `1261–1268`) — Ready to start
 - **Active Blockers:** None (API 26 emulator/device, Pixel/Xiaomi, Bluetooth headset, Android Auto DHU, and paired watch hardware not present locally for manual matrix checks; JVM and `SM-A528B` API 34 automated suites pass)
-- **Next Action:** Review/merge `feature/phase4-background-playback` into `main` and confirm starting Phase 5 (`docs/plan.md` lines `1261–1268`), or run manual OEM/DHU/API 26 checks.
+- **Next Action:** Confirm starting Phase 5 (`docs/plan.md` lines `1261–1268`), and optionally run manual OEM/DHU/API 26 checks.
 
 ## Phase Summary
 
