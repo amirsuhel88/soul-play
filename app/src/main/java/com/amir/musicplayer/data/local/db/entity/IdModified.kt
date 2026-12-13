@@ -6,4 +6,5 @@ package com.amir.musicplayer.data.local.db.entity
 data class IdModified(
     val id: Long,
     val dateModifiedSec: Long,
+    val folderName: String = "",
 )

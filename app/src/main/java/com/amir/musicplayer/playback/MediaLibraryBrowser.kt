@@ -1,12 +1,14 @@
 package com.amir.musicplayer.playback
 
 import android.content.Context
+import android.net.Uri
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.amir.musicplayer.R
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.FolderSummary
 import com.amir.musicplayer.domain.model.Playlist
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.PlaylistRepository
@@ -58,6 +60,14 @@ class MediaLibraryBrowser
                         .firstOrNull { it.id == artistId }
                         ?.toBrowsableMediaItem()
                 }
+                mediaId.startsWith(FOLDER_PREFIX) -> {
+                    val folderPath = Uri.decode(mediaId.removePrefix(FOLDER_PREFIX))
+                    libraryRepository
+                        .observeFolders()
+                        .first()
+                        .firstOrNull { it.path == folderPath }
+                        ?.toBrowsableMediaItem()
+                }
                 mediaId == ID_PLAYLIST_FAVORITES -> favoritesPlaylistItem()
                 mediaId.startsWith(PLAYLIST_PREFIX) -> {
                     val playlistId = mediaId.removePrefix(PLAYLIST_PREFIX).toLongOrNull() ?: return null
@@ -79,46 +89,44 @@ class MediaLibraryBrowser
         ): List<MediaItem>? =
             when {
                 parentId == ROOT_ID -> paginate(topLevelFolders(), page, pageSize)
-                parentId == ID_RECENT -> {
-                    val recentTracks =
+                parentId == ID_PLAYLIST_FAVORITES -> childrenForCategory(parentId, page, pageSize)
+                parentId.startsWith(ALBUM_PREFIX) -> childrenForAlbum(parentId, page, pageSize)
+                parentId.startsWith(ARTIST_PREFIX) -> childrenForArtist(parentId, page, pageSize)
+                parentId.startsWith(FOLDER_PREFIX) -> childrenForFolder(parentId, page, pageSize)
+                parentId.startsWith(PLAYLIST_PREFIX) -> childrenForPlaylist(parentId, page, pageSize)
+                else -> childrenForCategory(parentId, page, pageSize)
+            }
+
+        private suspend fun childrenForCategory(
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+        ): List<MediaItem>? {
+            val items: List<MediaItem> =
+                when (parentId) {
+                    ID_RECENT ->
                         libraryRepository
                             .observeTracks()
                             .first()
                             .sortedByDescending { it.dateAddedSec }
                             .map { it.toMediaItem() }
-                    paginate(recentTracks, page, pageSize)
-                }
-                parentId == ID_ALBUMS -> {
-                    val albums = libraryRepository.observeAlbums().first().map { it.toBrowsableMediaItem() }
-                    paginate(albums, page, pageSize)
-                }
-                parentId == ID_ARTISTS -> {
-                    val artists = libraryRepository.observeArtists().first().map { it.toBrowsableMediaItem() }
-                    paginate(artists, page, pageSize)
-                }
-                parentId == ID_PLAYLISTS -> {
-                    val items =
+                    ID_ALBUMS -> libraryRepository.observeAlbums().first().map { it.toBrowsableMediaItem() }
+                    ID_ARTISTS -> libraryRepository.observeArtists().first().map { it.toBrowsableMediaItem() }
+                    ID_FOLDERS -> libraryRepository.observeFolders().first().map { it.toBrowsableMediaItem() }
+                    ID_PLAYLISTS ->
                         buildList {
                             add(favoritesPlaylistItem())
                             playlistRepository.observePlaylists().first().forEach { playlist ->
                                 add(playlist.toBrowsableMediaItem())
                             }
                         }
-                    paginate(items, page, pageSize)
+                    ID_PLAYLIST_FAVORITES ->
+                        libraryRepository.observeFavoriteTracks().first().map { it.toMediaItem() }
+                    ID_SONGS -> libraryRepository.observeTracks().first().map { it.toMediaItem() }
+                    else -> return null
                 }
-                parentId == ID_PLAYLIST_FAVORITES -> {
-                    val tracks = libraryRepository.observeFavoriteTracks().first().map { it.toMediaItem() }
-                    paginate(tracks, page, pageSize)
-                }
-                parentId == ID_SONGS -> {
-                    val tracks = libraryRepository.observeTracks().first().map { it.toMediaItem() }
-                    paginate(tracks, page, pageSize)
-                }
-                parentId.startsWith(ALBUM_PREFIX) -> childrenForAlbum(parentId, page, pageSize)
-                parentId.startsWith(ARTIST_PREFIX) -> childrenForArtist(parentId, page, pageSize)
-                parentId.startsWith(PLAYLIST_PREFIX) -> childrenForPlaylist(parentId, page, pageSize)
-                else -> null
-            }
+            return paginate(items, page, pageSize)
+        }
 
         /** Returns paged search results for Android Auto voice/browse search. */
         suspend fun search(
@@ -171,6 +179,16 @@ class MediaLibraryBrowser
             }
         }
 
+        private suspend fun childrenForFolder(
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+        ): List<MediaItem> {
+            val folderPath = Uri.decode(parentId.removePrefix(FOLDER_PREFIX))
+            val tracks = libraryRepository.observeTracksByFolder(folderPath).first().map { it.toMediaItem() }
+            return paginate(tracks, page, pageSize)
+        }
+
         private suspend fun childrenForPlaylist(
             parentId: String,
             page: Int,
@@ -201,6 +219,11 @@ class MediaLibraryBrowser
                     id = ID_ARTISTS,
                     title = context.getString(R.string.auto_folder_artists),
                     mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS,
+                ),
+                folderItem(
+                    id = ID_FOLDERS,
+                    title = context.getString(R.string.auto_folder_folders),
+                    mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
                 ),
                 folderItem(
                     id = ID_PLAYLISTS,
@@ -262,6 +285,20 @@ class MediaLibraryBrowser
                         .build(),
                 ).build()
 
+        private fun FolderSummary.toBrowsableMediaItem(): MediaItem =
+            MediaItem
+                .Builder()
+                .setMediaId("$FOLDER_PREFIX${Uri.encode(path)}")
+                .setMediaMetadata(
+                    MediaMetadata
+                        .Builder()
+                        .setTitle(name)
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                        .build(),
+                ).build()
+
         private fun favoritesPlaylistItem(): MediaItem =
             folderItem(
                 id = ID_PLAYLIST_FAVORITES,
@@ -307,14 +344,16 @@ class MediaLibraryBrowser
             const val ID_RECENT = "recent"
             const val ID_ALBUMS = "albums"
             const val ID_ARTISTS = "artists"
+            const val ID_FOLDERS = "folders"
             const val ID_PLAYLISTS = "playlists"
             const val ID_PLAYLIST_FAVORITES = "playlist:favorites"
             const val ID_SONGS = "songs"
             const val ALBUM_PREFIX = "album:"
             const val ARTIST_PREFIX = "artist:"
+            const val FOLDER_PREFIX = "folder:"
             const val PLAYLIST_PREFIX = "playlist:"
 
             private val topLevelFolderIds =
-                setOf(ID_RECENT, ID_ALBUMS, ID_ARTISTS, ID_PLAYLISTS, ID_SONGS)
+                setOf(ID_RECENT, ID_ALBUMS, ID_ARTISTS, ID_FOLDERS, ID_PLAYLISTS, ID_SONGS)
         }
     }

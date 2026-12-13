@@ -52,14 +52,17 @@ class MediaStoreScanner
 
                         database.withTransaction {
                             val trackDao = database.trackDao()
-                            val knownModifiedById =
+                            val knownById =
                                 trackDao
                                     .idsWithModified()
-                                    .associate { it.id to it.dateModifiedSec }
+                                    .associateBy { it.id }
 
                             val (toUpsert, unchanged) =
                                 rows.partition { row ->
-                                    knownModifiedById[row.id] != row.dateModifiedSec
+                                    val known = knownById[row.id]
+                                    known == null ||
+                                        known.dateModifiedSec != row.dateModifiedSec ||
+                                        known.folderName.isEmpty()
                                 }
 
                             if (toUpsert.isNotEmpty()) {

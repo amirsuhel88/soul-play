@@ -2,13 +2,16 @@ package com.amir.musicplayer.testing
 
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.FolderSummary
 import com.amir.musicplayer.domain.model.Outcome
+import com.amir.musicplayer.domain.model.PlaybackTuning
 import com.amir.musicplayer.domain.model.ScanState
 import com.amir.musicplayer.domain.model.ThemeMode
 import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
+import com.amir.musicplayer.domain.repository.PlaybackTuningRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.playback.PlaybackResumptionStore
 import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
@@ -23,6 +26,7 @@ class FakeLibraryRepository : LibraryRepository {
     val tracksFlow = MutableStateFlow<List<Track>>(emptyList())
     val albumsFlow = MutableStateFlow<List<Album>>(emptyList())
     val artistsFlow = MutableStateFlow<List<Artist>>(emptyList())
+    val foldersFlow = MutableStateFlow<List<FolderSummary>>(emptyList())
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     override val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
 
@@ -46,9 +50,30 @@ class FakeLibraryRepository : LibraryRepository {
     override fun observeTracksByArtist(artistId: Long): Flow<List<Track>> =
         tracksFlow.map { tracks -> tracks.filter { it.artistId == artistId } }
 
+    override fun observeTracksByFolder(folderPath: String): Flow<List<Track>> =
+        tracksFlow.map { tracks -> tracks.filter { it.folderPath == folderPath } }
+
     override fun observeAlbums(): Flow<List<Album>> = albumsFlow
 
     override fun observeArtists(): Flow<List<Artist>> = artistsFlow
+
+    override fun observeFolders(): Flow<List<FolderSummary>> =
+        foldersFlow.map { explicit ->
+            explicit.ifEmpty {
+                tracksFlow.value
+                    .groupBy { it.folderPath }
+                    .map { (path, group) ->
+                        val first = group.first()
+                        FolderSummary(
+                            path = path,
+                            name = first.folderName.ifBlank { path.substringAfterLast('/') },
+                            trackCount = group.size,
+                            sampleAlbumId = first.albumId,
+                            sampleTrackUri = first.uri,
+                        )
+                    }.sortedBy { it.name.lowercase() }
+            }
+        }
 
     override fun searchTracks(query: String): Flow<List<Track>> =
         tracksFlow.map { tracks ->
@@ -98,8 +123,12 @@ class FakeSettingsRepository(
     initialVisualizerEnabled: Boolean = true,
     initialLastThemeSeed: Int = 0xFF6750A4.toInt(),
     initialOnlineLyricsEnabled: Boolean = false,
+    initialPlaybackSpeed: Float = 1.0f,
+    initialPlaybackPitch: Float = 1.0f,
+    initialCrossfadeSeconds: Int = 0,
 ) : SettingsRepository,
-    LyricsPreferencesRepository {
+    LyricsPreferencesRepository,
+    PlaybackTuningRepository {
     val minDurationMsFlow = MutableStateFlow(initialMinDurationMs)
     val audioOffloadEnabledFlow = MutableStateFlow(initialAudioOffloadEnabled)
     val themeModeFlow = MutableStateFlow(initialThemeMode)
@@ -108,6 +137,14 @@ class FakeSettingsRepository(
     val visualizerEnabledFlow = MutableStateFlow(initialVisualizerEnabled)
     val lastThemeSeedFlow = MutableStateFlow(initialLastThemeSeed)
     val onlineLyricsEnabledFlow = MutableStateFlow(initialOnlineLyricsEnabled)
+    val playbackTuningFlow =
+        MutableStateFlow(
+            PlaybackTuning(
+                speed = initialPlaybackSpeed,
+                pitch = initialPlaybackPitch,
+                crossfadeSeconds = initialCrossfadeSeconds,
+            ),
+        )
 
     override fun observeMinDurationMs(): Flow<Long> = minDurationMsFlow
 
@@ -155,6 +192,19 @@ class FakeSettingsRepository(
 
     override suspend fun setOnlineLyricsEnabled(enabled: Boolean) {
         onlineLyricsEnabledFlow.value = enabled
+    }
+
+    override fun observePlaybackTuning(): Flow<PlaybackTuning> = playbackTuningFlow
+
+    override suspend fun setPlaybackParameters(
+        speed: Float,
+        pitch: Float,
+    ) {
+        playbackTuningFlow.value = playbackTuningFlow.value.copy(speed = speed, pitch = pitch)
+    }
+
+    override suspend fun setCrossfadeSeconds(seconds: Int) {
+        playbackTuningFlow.value = playbackTuningFlow.value.copy(crossfadeSeconds = seconds)
     }
 }
 

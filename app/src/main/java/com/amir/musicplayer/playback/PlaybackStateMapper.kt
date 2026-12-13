@@ -27,6 +27,8 @@ fun Player.toPlaybackState(error: PlaybackError? = null): PlaybackState {
         canSkipPrevious =
             hasPreviousMediaItem() ||
                 (queueSize > 0 && isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)),
+        playbackSpeed = playbackParameters.speed,
+        playbackPitch = playbackParameters.pitch,
         error = error,
     )
 }

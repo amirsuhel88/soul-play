@@ -8,12 +8,14 @@ import com.amir.musicplayer.domain.model.AppError
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.TrackLyrics
 import com.amir.musicplayer.domain.repository.LyricsRepository
+import com.amir.musicplayer.domain.repository.PlaybackTuningRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PcmSpectrumBridge
 import com.amir.musicplayer.playback.PlaybackState
 import com.amir.musicplayer.playback.PlayerController
 import com.amir.musicplayer.playback.RepeatMode
+import com.amir.musicplayer.playback.SleepTimerTarget
 import com.amir.musicplayer.ui.library.formatDurationMs
 import com.amir.musicplayer.ui.library.toUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -46,6 +48,7 @@ class NowPlayingViewModel
         private val spectrumBridge: PcmSpectrumBridge,
         private val lyricsRepository: LyricsRepository,
         settingsRepository: SettingsRepository,
+        private val playbackTuningRepository: PlaybackTuningRepository,
     ) : ViewModel() {
         private val isSearchingOnline = MutableStateFlow(false)
         private val lyricsMessageRes = MutableStateFlow<Int?>(null)
@@ -57,7 +60,8 @@ class NowPlayingViewModel
                 player.currentTrack,
                 player.queue,
                 settingsRepository.observeVisualizerEnabled(),
-            ) { playbackState, track, queue, visualizerEnabled ->
+                player.sleepTimerState,
+            ) { playbackState, track, queue, visualizerEnabled, sleepTimer ->
                 NowPlayingUiState(
                     hasTrack = track != null || playbackState.queueSize > 0,
                     trackId = track?.id ?: 0L,
@@ -80,6 +84,9 @@ class NowPlayingViewModel
                     shuffleEnabled = playbackState.shuffleEnabled,
                     isFavorite = track?.isFavorite == true,
                     visualizerEnabled = visualizerEnabled,
+                    playbackSpeed = playbackState.playbackSpeed,
+                    playbackPitch = playbackState.playbackPitch,
+                    sleepTimerState = sleepTimer,
                     queue = queue.map { it.toUiModel() },
                     activeQueueIndex = playbackState.currentIndex,
                 )
@@ -240,6 +247,20 @@ class NowPlayingViewModel
 
         fun onReshuffleQueue() {
             player.reshuffleQueue()
+        }
+
+        fun onSetSleepTimer(target: SleepTimerTarget) {
+            player.setSleepTimer(target)
+        }
+
+        fun onSetPlaybackParameters(
+            speed: Float,
+            pitch: Float,
+        ) {
+            player.setPlaybackParameters(speed = speed, pitch = pitch)
+            viewModelScope.launch {
+                playbackTuningRepository.setPlaybackParameters(speed = speed, pitch = pitch)
+            }
         }
 
         /** Copies latest live 64-band PCM FFT magnitudes into [destination]; returns false if offloaded/idle. */

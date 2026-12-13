@@ -43,6 +43,17 @@ class PlaybackSessionCallback
     ) : MediaLibraryService.MediaLibrarySession.Callback {
         internal var queueMetadataListener: ((Boolean, List<Long>) -> Unit)? = null
         internal var clientQueueModifiedListener: (() -> Unit)? = null
+        internal var sleepTimerCommandListener: ((SleepTimerCommand) -> Unit)? = null
+
+        internal sealed interface SleepTimerCommand {
+            data class StartCountdown(
+                val durationMs: Long,
+            ) : SleepTimerCommand
+
+            data object StartEndOfTrack : SleepTimerCommand
+
+            data object Cancel : SleepTimerCommand
+        }
 
         override fun onConnect(
             session: MediaSession,
@@ -59,6 +70,8 @@ class PlaybackSessionCallback
                     .buildUpon()
                     .add(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND)
                     .add(PlaybackSessionCommands.SYNC_QUEUE_METADATA_COMMAND)
+                    .add(PlaybackSessionCommands.SET_SLEEP_TIMER_COMMAND)
+                    .add(PlaybackSessionCommands.CANCEL_SLEEP_TIMER_COMMAND)
                     .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
@@ -103,9 +116,19 @@ class PlaybackSessionCallback
                     val (shuffleEnabled, originalIds) =
                         PlaybackSessionCommands.parseQueueMetadataBundle(args)
                     session.setSessionExtras(
-                        PlaybackSessionCommands.buildQueueMetadataBundle(shuffleEnabled, originalIds),
+                        PlaybackSessionCommands.mergeExtras(
+                            existing = session.sessionExtras,
+                            updates = PlaybackSessionCommands.buildQueueMetadataBundle(shuffleEnabled, originalIds),
+                        ),
                     )
                     queueMetadataListener?.invoke(shuffleEnabled, originalIds)
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                PlaybackSessionCommands.ACTION_SET_SLEEP_TIMER -> {
+                    Futures.immediateFuture(handleSetSleepTimerCommand(args))
+                }
+                PlaybackSessionCommands.ACTION_CANCEL_SLEEP_TIMER -> {
+                    sleepTimerCommandListener?.invoke(SleepTimerCommand.Cancel)
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 else -> {
@@ -117,6 +140,25 @@ class PlaybackSessionCallback
                     Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                 }
             }
+        }
+
+        private fun handleSetSleepTimerCommand(args: Bundle): SessionResult {
+            val mode =
+                args.getInt(
+                    PlaybackSessionCommands.EXTRA_SLEEP_TIMER_MODE,
+                    PlaybackSessionCommands.SLEEP_MODE_OFF,
+                )
+            val totalMs = args.getLong(PlaybackSessionCommands.EXTRA_SLEEP_TIMER_TOTAL_MS, 0L)
+            val command =
+                when {
+                    mode == PlaybackSessionCommands.SLEEP_MODE_END_OF_TRACK ->
+                        SleepTimerCommand.StartEndOfTrack
+                    mode == PlaybackSessionCommands.SLEEP_MODE_COUNTDOWN && totalMs > 0L ->
+                        SleepTimerCommand.StartCountdown(totalMs)
+                    else -> SleepTimerCommand.Cancel
+                }
+            sleepTimerCommandListener?.invoke(command)
+            return SessionResult(SessionResult.RESULT_SUCCESS)
         }
 
         override fun onAddMediaItems(

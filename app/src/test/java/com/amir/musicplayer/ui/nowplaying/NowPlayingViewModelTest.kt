@@ -8,6 +8,8 @@ import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PcmSpectrumBridge
 import com.amir.musicplayer.playback.PositionState
 import com.amir.musicplayer.playback.RepeatMode
+import com.amir.musicplayer.playback.SleepTimerState
+import com.amir.musicplayer.playback.SleepTimerTarget
 import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakeLyricsRepository
 import com.amir.musicplayer.testing.FakePlayerController
@@ -112,13 +114,15 @@ class NowPlayingViewModelTest {
                                 ),
                         ),
                 )
+            val settingsRepo = FakeSettingsRepository()
             val vm =
                 NowPlayingViewModel(
                     player = player,
                     toggleFavorite = ToggleFavoriteUseCase(repo),
                     spectrumBridge = PcmSpectrumBridge(),
                     lyricsRepository = lyricsRepo,
-                    settingsRepository = FakeSettingsRepository(),
+                    settingsRepository = settingsRepo,
+                    playbackTuningRepository = settingsRepo,
                 )
 
             player.play(listOf(track1), startIndex = 0)
@@ -133,16 +137,50 @@ class NowPlayingViewModelTest {
             }
         }
 
+    @Test
+    fun `manages sleep timer presets, end-of-track, cancel, and speed-pitch persistence`() =
+        runTest {
+            val repo = FakeLibraryRepository()
+            val player = FakePlayerController()
+            val settingsRepo = FakeSettingsRepository()
+            val vm = createViewModel(repo = repo, player = player, settingsRepo = settingsRepo)
+
+            vm.ui.test {
+                awaitItem()
+
+                vm.onSetSleepTimer(SleepTimerTarget.Countdown(25 * 60_000L))
+                assertEquals(25 * 60_000L, player.lastSleepTimerDurationMs)
+                assertTrue(expectMostRecentItem().sleepTimerState is SleepTimerState.Countdown)
+
+                vm.onSetSleepTimer(SleepTimerTarget.EndOfTrack)
+                assertEquals(SleepTimerState.EndOfTrack, expectMostRecentItem().sleepTimerState)
+
+                vm.onSetSleepTimer(SleepTimerTarget.Off)
+                assertEquals(SleepTimerState.Off, expectMostRecentItem().sleepTimerState)
+
+                vm.onSetPlaybackParameters(speed = 1.5f, pitch = 0.9f)
+                val updated = expectMostRecentItem()
+                assertEquals(1.5f, updated.playbackSpeed, 0.001f)
+                assertEquals(0.9f, updated.playbackPitch, 0.001f)
+                assertEquals(1.5f, settingsRepo.playbackTuningFlow.value.speed, 0.001f)
+                assertEquals(0.9f, settingsRepo.playbackTuningFlow.value.pitch, 0.001f)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun createViewModel(
         repo: FakeLibraryRepository,
         player: FakePlayerController,
         lyricsRepository: FakeLyricsRepository = FakeLyricsRepository(),
+        settingsRepo: FakeSettingsRepository = FakeSettingsRepository(),
     ): NowPlayingViewModel =
         NowPlayingViewModel(
             player = player,
             toggleFavorite = ToggleFavoriteUseCase(repo),
             spectrumBridge = PcmSpectrumBridge(),
             lyricsRepository = lyricsRepository,
-            settingsRepository = FakeSettingsRepository(),
+            settingsRepository = settingsRepo,
+            playbackTuningRepository = settingsRepo,
         )
 }

@@ -18,6 +18,12 @@ data class ArtistRoute(
     val artistId: Long,
 )
 
+/** Folder detail destination keyed by relative [folderPath]. */
+@Serializable
+data class FolderRoute(
+    val folderPath: String,
+)
+
 /** Playlist detail destination keyed by [playlistId]. */
 @Serializable
 data class PlaylistRoute(

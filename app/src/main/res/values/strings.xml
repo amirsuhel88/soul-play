@@ -233,4 +233,26 @@
     <string name="settings_section_about">About</string>
     <string name="settings_about_version">Soul Play %1$s</string>
     <string name="settings_about_privacy">Offline-first local music player. Zero tracking or background network access.</string>
+
+    <!-- Phase 9: Sleep timer, speed/pitch, crossfade, and folder browser -->
+    <string name="now_playing_sleep_timer_cd">Sleep timer</string>
+    <string name="now_playing_speed_cd">Playback speed and pitch</string>
+    <string name="sleep_timer_title">Sleep timer</string>
+    <string name="sleep_timer_active_countdown">Pauses in %1$s</string>
+    <string name="sleep_timer_active_end_of_track">Pauses at end of track</string>
+    <string name="sleep_timer_preset_minutes">%1$d min</string>
+    <string name="sleep_timer_end_of_track">End of current track</string>
+    <string name="sleep_timer_custom_label">Custom minutes (1–180)</string>
+    <string name="sleep_timer_start_custom">Start</string>
+    <string name="sleep_timer_cancel">Turn off timer</string>
+    <string name="playback_speed_title">Playback speed &amp; pitch</string>
+    <string name="playback_speed_value">Speed: %1$.2fx</string>
+    <string name="playback_pitch_value">Pitch: %1$.2fx</string>
+    <string name="playback_speed_reset">Reset to 1.0x</string>
+    <string name="settings_crossfade_title">Crossfade transitions</string>
+    <string name="settings_crossfade_off">Off (gapless)</string>
+    <string name="settings_crossfade_seconds">%1$d s fade</string>
+    <string name="library_tab_folders">Folders</string>
+    <string name="folder_internal_storage">Internal Storage</string>
+    <string name="auto_folder_folders">Folders</string>
 </resources>

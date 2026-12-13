@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
@@ -33,7 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -103,6 +104,7 @@ fun LibraryRoute(
     onArtistClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onFolderClick: (String) -> Unit = {},
     onFavoritesClick: () -> Unit = {},
     onPlaylistClick: (Long) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
@@ -132,6 +134,7 @@ fun LibraryRoute(
         onTrackClick = viewModel::onTrackSelected,
         onAlbumClick = onAlbumClick,
         onArtistClick = onArtistClick,
+        onFolderClick = onFolderClick,
         onOpenSettings = onOpenSettings,
         playlistActions =
             LibraryPlaylistActions(
@@ -168,6 +171,7 @@ fun LibraryScreen(
     onArtistClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onFolderClick: (String) -> Unit = {},
     playlistActions: LibraryPlaylistActions = LibraryPlaylistActions(),
 ) {
     val readyState = uiState as? LibraryUiState.Ready
@@ -188,6 +192,7 @@ fun LibraryScreen(
         onTrackMoreClick = { track -> overlayState.optionsTrack = track },
         onAlbumClick = onAlbumClick,
         onArtistClick = onArtistClick,
+        onFolderClick = onFolderClick,
         onOpenSettings = onOpenSettings,
         onFavoritesClick = playlistActions.onFavoritesClick,
         onPlaylistClick = playlistActions.onPlaylistClick,
@@ -233,6 +238,7 @@ private fun LibraryScaffold(
     onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFolderClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onFavoritesClick: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
@@ -271,6 +277,7 @@ private fun LibraryScaffold(
             onTrackMoreClick = onTrackMoreClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,
+            onFolderClick = onFolderClick,
             onFavoritesClick = onFavoritesClick,
             onPlaylistClick = onPlaylistClick,
             onNewPlaylistClick = onNewPlaylistClick,
@@ -451,6 +458,7 @@ private fun LibraryScaffoldContent(
     onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFolderClick: (String) -> Unit,
     onFavoritesClick: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
     onNewPlaylistClick: () -> Unit,
@@ -480,6 +488,7 @@ private fun LibraryScaffoldContent(
                 onTrackMoreClick = onTrackMoreClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
+                onFolderClick = onFolderClick,
                 onFavoritesClick = onFavoritesClick,
                 onPlaylistClick = onPlaylistClick,
                 onNewPlaylistClick = onNewPlaylistClick,
@@ -503,6 +512,7 @@ private fun LibraryReadyContent(
     onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFolderClick: (String) -> Unit,
     onFavoritesClick: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
     onNewPlaylistClick: () -> Unit,
@@ -523,6 +533,27 @@ private fun LibraryReadyContent(
         scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
     }
 
+    val paneColumn: @Composable (Modifier) -> Unit = { paneModifier ->
+        LibraryPaneColumn(
+            pagerState = pagerState,
+            state = state,
+            bottomContentPadding = bottomContentPadding,
+            onRescan = onRescan,
+            onToggleFavorite = onToggleFavorite,
+            onTrackClick = onTrackClick,
+            onTrackMoreClick = onTrackMoreClick,
+            onAlbumClick = onAlbumClick,
+            onArtistClick = onArtistClick,
+            onFolderClick = onFolderClick,
+            onFavoritesClick = onFavoritesClick,
+            onPlaylistClick = onPlaylistClick,
+            onNewPlaylistClick = onNewPlaylistClick,
+            onRenamePlaylistClick = onRenamePlaylistClick,
+            onDeletePlaylistClick = onDeletePlaylistClick,
+            modifier = paneModifier,
+        )
+    }
+
     if (appLayout.useNavigationRail) {
         Row(modifier = modifier) {
             LibraryNavigationRail(
@@ -530,44 +561,12 @@ private fun LibraryReadyContent(
                 onSelectTab = onNavigateTab,
                 bottomContentPadding = bottomContentPadding,
             )
-            LibraryPaneColumn(
-                pagerState = pagerState,
-                state = state,
-                bottomContentPadding = bottomContentPadding,
-                onRescan = onRescan,
-                onToggleFavorite = onToggleFavorite,
-                onTrackClick = onTrackClick,
-                onTrackMoreClick = onTrackMoreClick,
-                onAlbumClick = onAlbumClick,
-                onArtistClick = onArtistClick,
-                onFavoritesClick = onFavoritesClick,
-                onPlaylistClick = onPlaylistClick,
-                onNewPlaylistClick = onNewPlaylistClick,
-                onRenamePlaylistClick = onRenamePlaylistClick,
-                onDeletePlaylistClick = onDeletePlaylistClick,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            paneColumn(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(modifier = modifier) {
             LibraryTabsRow(selectedTab = state.selectedTab, onSelectTab = onNavigateTab)
-            LibraryPaneColumn(
-                pagerState = pagerState,
-                state = state,
-                bottomContentPadding = bottomContentPadding,
-                onRescan = onRescan,
-                onToggleFavorite = onToggleFavorite,
-                onTrackClick = onTrackClick,
-                onTrackMoreClick = onTrackMoreClick,
-                onAlbumClick = onAlbumClick,
-                onArtistClick = onArtistClick,
-                onFavoritesClick = onFavoritesClick,
-                onPlaylistClick = onPlaylistClick,
-                onNewPlaylistClick = onNewPlaylistClick,
-                onRenamePlaylistClick = onRenamePlaylistClick,
-                onDeletePlaylistClick = onDeletePlaylistClick,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            paneColumn(Modifier.weight(1f).fillMaxWidth())
         }
     }
 }
@@ -602,6 +601,7 @@ private fun LibraryPaneColumn(
     onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFolderClick: (String) -> Unit,
     onFavoritesClick: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
     onNewPlaylistClick: () -> Unit,
@@ -621,6 +621,7 @@ private fun LibraryPaneColumn(
             onTrackMoreClick = onTrackMoreClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,
+            onFolderClick = onFolderClick,
             onFavoritesClick = onFavoritesClick,
             onPlaylistClick = onPlaylistClick,
             onNewPlaylistClick = onNewPlaylistClick,
@@ -635,7 +636,10 @@ private fun LibraryTabsRow(
     selectedTab: LibraryTab,
     onSelectTab: (LibraryTab) -> Unit,
 ) {
-    PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+    PrimaryScrollableTabRow(
+        selectedTabIndex = selectedTab.ordinal,
+        edgePadding = 16.dp,
+    ) {
         LibraryTab.entries.forEach { tab ->
             Tab(
                 selected = selectedTab == tab,
@@ -694,6 +698,7 @@ private fun LibraryPager(
     onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFolderClick: (String) -> Unit,
     onFavoritesClick: () -> Unit,
     onPlaylistClick: (Long) -> Unit,
     onNewPlaylistClick: () -> Unit,
@@ -733,6 +738,15 @@ private fun LibraryPager(
                     bottomContentPadding = bottomContentPadding,
                     onRescan = onRescan,
                     onArtistClick = onArtistClick,
+                )
+
+            LibraryTab.FOLDERS ->
+                FoldersPage(
+                    state = state,
+                    isScanning = isScanning,
+                    bottomContentPadding = bottomContentPadding,
+                    onRescan = onRescan,
+                    onFolderClick = onFolderClick,
                 )
 
             LibraryTab.PLAYLISTS ->
@@ -835,6 +849,30 @@ private fun ArtistsPage(
 }
 
 @Composable
+private fun FoldersPage(
+    state: LibraryUiState.Ready,
+    isScanning: Boolean,
+    bottomContentPadding: Dp,
+    onRescan: () -> Unit,
+    onFolderClick: (String) -> Unit,
+) {
+    if (state.folders.isEmpty() && !isScanning) {
+        EmptyLibraryState(
+            minDurationSeconds = state.minDurationSeconds,
+            bottomContentPadding = bottomContentPadding,
+            onRescan = onRescan,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        FolderList(
+            folders = state.folders,
+            bottomContentPadding = bottomContentPadding,
+            onFolderClick = onFolderClick,
+        )
+    }
+}
+
+@Composable
 private fun SearchEmptyState(
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
@@ -932,6 +970,7 @@ private fun LibraryTab.labelRes(): Int =
         LibraryTab.SONGS -> R.string.library_tab_songs
         LibraryTab.ALBUMS -> R.string.library_tab_albums
         LibraryTab.ARTISTS -> R.string.library_tab_artists
+        LibraryTab.FOLDERS -> R.string.library_tab_folders
         LibraryTab.PLAYLISTS -> R.string.library_tab_playlists
     }
 
@@ -940,6 +979,7 @@ private fun LibraryTab.icon(): ImageVector =
         LibraryTab.SONGS -> Icons.Rounded.MusicNote
         LibraryTab.ALBUMS -> Icons.Rounded.Album
         LibraryTab.ARTISTS -> Icons.Rounded.Person
+        LibraryTab.FOLDERS -> Icons.Rounded.Folder
         LibraryTab.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic
     }
 

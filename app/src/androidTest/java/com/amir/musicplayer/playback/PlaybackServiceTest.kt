@@ -370,7 +370,7 @@ class PlaybackServiceTest {
                     browser.getChildren(MediaLibraryBrowser.ROOT_ID, 0, 10, null).await()
                 }
             assertEquals(LibraryResult.RESULT_SUCCESS, foldersResult.resultCode)
-            assertEquals(5, foldersResult.value?.size)
+            assertEquals(6, foldersResult.value?.size)
 
             val unknownCmdResult =
                 withContext(Dispatchers.Main.immediate) {

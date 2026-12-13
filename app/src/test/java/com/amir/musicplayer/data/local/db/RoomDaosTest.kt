@@ -167,6 +167,38 @@ class RoomDaosTest {
             assertNull(lyricsDao.observeByTrackId(77L).first())
         }
 
+    @Test
+    fun `trackDao aggregates folders and filters tracks by folderPath`() =
+        runTest {
+            val t1 =
+                trackEntity(id = 1L, title = "Alpha").copy(
+                    folderPath = "Music/Ambient",
+                    folderName = "Ambient",
+                )
+            val t2 =
+                trackEntity(id = 2L, title = "Beta").copy(
+                    folderPath = "Music/Ambient",
+                    folderName = "Ambient",
+                )
+            val t3 =
+                trackEntity(id = 3L, title = "Gamma").copy(
+                    folderPath = "Downloads",
+                    folderName = "Downloads",
+                )
+            trackDao.upsertAll(listOf(t1, t2, t3))
+
+            val folders = trackDao.observeFolders().first()
+            assertEquals(listOf("Ambient", "Downloads"), folders.map { it.folderName })
+            assertEquals(2, folders.first { it.folderPath == "Music/Ambient" }.trackCount)
+            assertEquals(1, folders.first { it.folderPath == "Downloads" }.trackCount)
+
+            val ambientTracks = trackDao.observeByFolder("Music/Ambient").first()
+            assertEquals(listOf("Alpha", "Beta"), ambientTracks.map { it.track.title })
+
+            val modifiedMeta = trackDao.idsWithModified()
+            assertEquals("Ambient", modifiedMeta.first { it.id == 1L }.folderName)
+        }
+
     private fun trackEntity(
         id: Long,
         title: String = "Track $id",

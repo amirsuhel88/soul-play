@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.domain.model.TrackLyrics
 import com.amir.musicplayer.playback.RepeatMode
+import com.amir.musicplayer.playback.SleepTimerState
+import com.amir.musicplayer.playback.TransitionFadeEngine
 import com.amir.musicplayer.ui.library.TrackUiModel
 
 /** Drag/snap anchor states for [NowPlayingSheet]. */
@@ -48,6 +50,9 @@ data class NowPlayingUiState(
     val shuffleEnabled: Boolean = false,
     val isFavorite: Boolean = false,
     val visualizerEnabled: Boolean = true,
+    val playbackSpeed: Float = TransitionFadeEngine.DEFAULT_PLAYBACK_SPEED,
+    val playbackPitch: Float = TransitionFadeEngine.DEFAULT_PLAYBACK_PITCH,
+    val sleepTimerState: SleepTimerState = SleepTimerState.Off,
     val queue: List<TrackUiModel> = emptyList(),
     val activeQueueIndex: Int = -1,
 )

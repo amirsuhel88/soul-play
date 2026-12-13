@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.FolderSummary
 import com.amir.musicplayer.domain.model.Playlist
 import com.amir.musicplayer.domain.model.Track
 
@@ -15,6 +16,7 @@ enum class LibraryTab {
     SONGS,
     ALBUMS,
     ARTISTS,
+    FOLDERS,
     PLAYLISTS,
 }
 
@@ -85,6 +87,17 @@ data class PlaylistUiModel(
 )
 
 /**
+ * Immutable UI representation of a device music folder row.
+ */
+@Immutable
+data class FolderUiModel(
+    val path: String,
+    val name: String,
+    val trackCount: Int,
+    val albumArt: AlbumArt,
+)
+
+/**
  * Sealed UI state for the library screen.
  */
 sealed interface LibraryUiState {
@@ -104,6 +117,7 @@ sealed interface LibraryUiState {
         val isSearchExpanded: Boolean = false,
         val activeTrackId: Long? = null,
         val playlists: List<PlaylistUiModel> = emptyList(),
+        val folders: List<FolderUiModel> = emptyList(),
         val favoritesCount: Int = 0,
     ) : LibraryUiState
 }
@@ -147,6 +161,19 @@ internal fun Artist.toUiModel(): ArtistUiModel =
         name = name,
         trackCount = trackCount,
         albumCount = albumCount,
+    )
+
+internal fun FolderSummary.toUiModel(): FolderUiModel =
+    FolderUiModel(
+        path = path,
+        name = name,
+        trackCount = trackCount,
+        albumArt =
+            AlbumArt(
+                albumId = sampleAlbumId,
+                trackUri = sampleTrackUri,
+                albumTitle = name,
+            ),
     )
 
 internal fun Playlist.toUiModel(): PlaylistUiModel =

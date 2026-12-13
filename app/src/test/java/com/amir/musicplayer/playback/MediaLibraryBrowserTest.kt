@@ -43,6 +43,9 @@ class MediaLibraryBrowserTest {
                             albumTitle = if (idx <= 30) "Solaris Album" else "Midnight Album",
                             durationMs = 180_000L,
                             isFavorite = idx == 1,
+                        ).copy(
+                            folderPath = if (idx <= 30) "Music/Solaris" else "Music/Midnight",
+                            folderName = if (idx <= 30) "Solaris" else "Midnight",
                         )
                     }
                 albumsFlow.value =
@@ -77,6 +80,7 @@ class MediaLibraryBrowserTest {
                     MediaLibraryBrowser.ID_RECENT,
                     MediaLibraryBrowser.ID_ALBUMS,
                     MediaLibraryBrowser.ID_ARTISTS,
+                    MediaLibraryBrowser.ID_FOLDERS,
                     MediaLibraryBrowser.ID_PLAYLISTS,
                     MediaLibraryBrowser.ID_SONGS,
                 ),
@@ -142,5 +146,11 @@ class MediaLibraryBrowserTest {
             assertEquals(50, voiceMatches.size)
             assertFalse(voiceMatches.first().mediaMetadata.isBrowsable ?: true)
             assertTrue(voiceMatches.first().mediaMetadata.isPlayable ?: false)
+
+            val browseFolders = browser.getChildren(MediaLibraryBrowser.ID_FOLDERS, page = 0, pageSize = 10)!!
+            assertEquals(2, browseFolders.size)
+            val solarisFolderTracks =
+                browser.getChildren(browseFolders.first { it.mediaMetadata.title == "Solaris" }.mediaId, 0, 50)!!
+            assertEquals(30, solarisFolderTracks.size)
         }
 }

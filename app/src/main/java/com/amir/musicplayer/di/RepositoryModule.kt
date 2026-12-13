@@ -5,6 +5,7 @@ import com.amir.musicplayer.data.local.artwork.ArtworkLoader
 import com.amir.musicplayer.data.local.mediastore.AudioTrackSource
 import com.amir.musicplayer.data.local.mediastore.LibrarySyncManager
 import com.amir.musicplayer.data.local.mediastore.MediaStoreAudioSource
+import com.amir.musicplayer.data.repository.DataStorePlaybackTuningRepository
 import com.amir.musicplayer.data.repository.DataStoreSettingsRepository
 import com.amir.musicplayer.data.repository.LocalLyricsRepository
 import com.amir.musicplayer.data.repository.RoomLibraryRepository
@@ -13,6 +14,7 @@ import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
 import com.amir.musicplayer.domain.repository.LyricsRepository
+import com.amir.musicplayer.domain.repository.PlaybackTuningRepository
 import com.amir.musicplayer.domain.repository.PlaylistRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import dagger.Binds
@@ -55,4 +57,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLyricsPreferencesRepository(impl: DataStoreSettingsRepository): LyricsPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackTuningRepository(impl: DataStorePlaybackTuningRepository): PlaybackTuningRepository
 }

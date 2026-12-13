@@ -7,12 +7,15 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.content.getSystemService
 import androidx.media3.cast.CastPlayer
+import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -27,6 +30,7 @@ import com.amir.musicplayer.R
 import com.amir.musicplayer.di.MainApplicationScope
 import com.amir.musicplayer.di.MainDispatcher
 import com.amir.musicplayer.domain.repository.LibraryRepository
+import com.amir.musicplayer.domain.repository.PlaybackTuningRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.playback.PlaybackErrorSkipPolicy.ErrorAction
 import com.amir.musicplayer.playback.dsp.AudioEffectsController
@@ -50,6 +54,8 @@ import timber.log.Timber
 import javax.inject.Inject
 
 private const val RESUMPTION_SAVE_INTERVAL_MS = 5_000L
+private const val VOLUME_TICK_INTERVAL_MS = 250L
+private const val MILLIS_PER_SECOND = 1_000L
 private const val NOTIFICATION_CHANNEL_PLAYBACK = "soul_play_playback"
 private const val NOTIFICATION_ID_PLAYBACK = 1001
 
@@ -67,6 +73,9 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var playbackTuningRepository: PlaybackTuningRepository
 
     @Inject
     lateinit var serviceNoticeStore: PlaybackServiceNoticeStore
@@ -100,12 +109,17 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var serviceScope: CoroutineScope? = null
     private var resumptionTickerJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var crossfadeJob: Job? = null
     private var audioDeviceCallback: AudioDeviceCallback? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
     private val currentTrackIdFlow = MutableStateFlow<Long?>(null)
     private var activeShuffleEnabled: Boolean = false
     private var activeOriginalTrackIds: List<Long> = emptyList()
     private var hasClientModifiedQueue: Boolean = false
+    private var activeSleepTimer: SleepTimerState = SleepTimerState.Off
+    private var crossfadeSeconds: Int = 0
+    private var lastTransitionElapsedMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -145,6 +159,10 @@ class PlaybackService : MediaLibraryService() {
             activeOriginalTrackIds = originalIds
             persistSnapshot(player = player, scope = scope)
         }
+        sessionCallback.sleepTimerCommandListener = { command ->
+            handleSleepTimerCommand(player = player, command = command, scope = scope)
+        }
+        observePlaybackPreferences(player = player, scope = scope)
         restoreSavedQueueOnCreate(player = player, activeSession = createdSession, scope = scope)
 
         scope.launch {
@@ -183,6 +201,10 @@ class PlaybackService : MediaLibraryService() {
         unregisterAudioDeviceRouteCallback()
         resumptionTickerJob?.cancel()
         resumptionTickerJob = null
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        crossfadeJob?.cancel()
+        crossfadeJob = null
         session?.player?.let { player ->
             capturePlaybackQueue(player)?.let { snapshot ->
                 applicationScope.launch {
@@ -316,6 +338,14 @@ class PlaybackService : MediaLibraryService() {
                 mediaItem: MediaItem?,
                 reason: Int,
             ) {
+                lastTransitionElapsedMs = SystemClock.elapsedRealtime()
+                if (
+                    activeSleepTimer == SleepTimerState.EndOfTrack &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    player.playWhenReady = false
+                    clearSleepTimer(player)
+                }
                 currentTrackIdFlow.value = mediaItem?.mediaId?.toLongOrNull()
                 persistSnapshot(player = player, scope = scope)
                 updatePlaybackWidget(player = player, scope = scope)
@@ -362,6 +392,9 @@ class PlaybackService : MediaLibraryService() {
                         repeatMode = player.repeatMode,
                     )
                 ) {
+                    if (activeSleepTimer != SleepTimerState.Off) {
+                        clearSleepTimer(player)
+                    }
                     player.playWhenReady = false
                     stopSelf()
                 }
@@ -369,6 +402,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updatePlaybackWidget(player = player, scope = scope)
+                syncCrossfadeTicker(player = player, scope = scope)
                 if (isPlaying) {
                     errorSkipPolicy.onPlaybackHealthy()
                     startResumptionTicker(player = player, scope = scope)
@@ -496,9 +530,13 @@ class PlaybackService : MediaLibraryService() {
             activeShuffleEnabled = saved.shuffleEnabled
             activeOriginalTrackIds = resolvedOriginalIds
             activeSession.setSessionExtras(
-                PlaybackSessionCommands.buildQueueMetadataBundle(
-                    shuffleEnabled = saved.shuffleEnabled,
-                    originalTrackIds = resolvedOriginalIds,
+                PlaybackSessionCommands.mergeExtras(
+                    existing = activeSession.sessionExtras,
+                    updates =
+                        PlaybackSessionCommands.buildQueueMetadataBundle(
+                            shuffleEnabled = saved.shuffleEnabled,
+                            originalTrackIds = resolvedOriginalIds,
+                        ),
                 ),
             )
             player.playWhenReady = false
@@ -570,6 +608,151 @@ class PlaybackService : MediaLibraryService() {
         activeSession.broadcastCustomCommand(
             SessionCommand(PlaybackSessionCommands.ACTION_PERMISSION_DENIED, Bundle.EMPTY),
             Bundle.EMPTY,
+        )
+    }
+
+    private fun observePlaybackPreferences(
+        player: Player,
+        scope: CoroutineScope,
+    ) {
+        scope.launch {
+            playbackTuningRepository
+                .observePlaybackTuning()
+                .distinctUntilChanged()
+                .collect { tuning ->
+                    player.playbackParameters =
+                        PlaybackParameters(
+                            TransitionFadeEngine.clampPlaybackSpeed(tuning.speed),
+                            TransitionFadeEngine.clampPlaybackPitch(tuning.pitch),
+                        )
+                    crossfadeSeconds = TransitionFadeEngine.clampCrossfadeSeconds(tuning.crossfadeSeconds)
+                    syncCrossfadeTicker(player = player, scope = scope)
+                }
+        }
+    }
+
+    private fun handleSleepTimerCommand(
+        player: Player,
+        command: PlaybackSessionCallback.SleepTimerCommand,
+        scope: CoroutineScope,
+    ) {
+        when (command) {
+            is PlaybackSessionCallback.SleepTimerCommand.StartCountdown -> {
+                val endAt = SystemClock.elapsedRealtime() + command.durationMs
+                activeSleepTimer =
+                    SleepTimerState.Countdown(
+                        remainingMs = command.durationMs,
+                        totalMs = command.durationMs,
+                        endAtElapsedMs = endAt,
+                    )
+                publishSleepTimerExtras(activeSleepTimer)
+                startSleepTimerTicker(player = player, endAtElapsedMs = endAt, scope = scope)
+            }
+            PlaybackSessionCallback.SleepTimerCommand.StartEndOfTrack -> {
+                sleepTimerJob?.cancel()
+                sleepTimerJob = null
+                activeSleepTimer = SleepTimerState.EndOfTrack
+                publishSleepTimerExtras(activeSleepTimer)
+                applyCombinedLocalVolume(player)
+            }
+            PlaybackSessionCallback.SleepTimerCommand.Cancel -> {
+                clearSleepTimer(player)
+            }
+        }
+    }
+
+    private fun startSleepTimerTicker(
+        player: Player,
+        endAtElapsedMs: Long,
+        scope: CoroutineScope,
+    ) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob =
+            scope.launch {
+                while (isActive) {
+                    val remainingMs = (endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    if (remainingMs <= 0L) {
+                        player.playWhenReady = false
+                        clearSleepTimer(player)
+                        break
+                    }
+                    applyCombinedLocalVolume(player = player, overrideSleepRemainingMs = remainingMs)
+                    delay(VOLUME_TICK_INTERVAL_MS)
+                }
+            }
+    }
+
+    private fun clearSleepTimer(player: Player) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        activeSleepTimer = SleepTimerState.Off
+        publishSleepTimerExtras(SleepTimerState.Off)
+        applyCombinedLocalVolume(player)
+    }
+
+    private fun syncCrossfadeTicker(
+        player: Player,
+        scope: CoroutineScope,
+    ) {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        if (player.isPlaying && crossfadeSeconds > 0) {
+            crossfadeJob =
+                scope.launch {
+                    while (isActive) {
+                        applyCombinedLocalVolume(player)
+                        delay(VOLUME_TICK_INTERVAL_MS)
+                    }
+                }
+        } else {
+            applyCombinedLocalVolume(player)
+        }
+    }
+
+    private fun applyCombinedLocalVolume(
+        player: Player,
+        overrideSleepRemainingMs: Long? = null,
+    ) {
+        if (player.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_LOCAL) return
+        val sleepVolume =
+            when (val timer = activeSleepTimer) {
+                SleepTimerState.Off,
+                SleepTimerState.EndOfTrack,
+                -> 1f
+                is SleepTimerState.Countdown -> {
+                    val remaining =
+                        overrideSleepRemainingMs
+                            ?: (timer.endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    TransitionFadeEngine.computeSleepTimerVolume(remaining)
+                }
+            }
+        val crossfadeVolume =
+            if (canApplyCrossfade(player)) {
+                TransitionFadeEngine.computeCrossfadeVolume(
+                    crossfadeMs = crossfadeSeconds.toLong() * MILLIS_PER_SECOND,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = player.duration,
+                    elapsedSinceTransitionMs =
+                        (SystemClock.elapsedRealtime() - lastTransitionElapsedMs).coerceAtLeast(0L),
+                )
+            } else {
+                1f
+            }
+        player.volume = TransitionFadeEngine.combinedPlayerVolume(sleepVolume, crossfadeVolume)
+    }
+
+    private fun canApplyCrossfade(player: Player): Boolean {
+        val hasPositiveDuration = player.duration != C.TIME_UNSET && player.duration > 0L
+        return player.isPlaying && crossfadeSeconds > 0 && hasPositiveDuration
+    }
+
+    private fun publishSleepTimerExtras(state: SleepTimerState) {
+        val activeSession = session ?: return
+        activeSession.setSessionExtras(
+            PlaybackSessionCommands.mergeExtras(
+                existing = activeSession.sessionExtras,
+                updates = PlaybackSessionCommands.buildSleepTimerBundle(state),
+            ),
         )
     }
 }
