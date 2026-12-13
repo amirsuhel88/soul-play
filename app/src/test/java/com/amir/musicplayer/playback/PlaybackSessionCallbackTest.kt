@@ -12,6 +12,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.test.utils.FakePlayer
 import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakePlaybackResumptionStore
 import com.amir.musicplayer.testing.aTrack
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.guava.await
@@ -65,6 +66,7 @@ class PlaybackSessionCallbackTest {
                 PlaybackSessionCallback(
                     ApplicationProvider.getApplicationContext(),
                     repo,
+                    FakePlaybackResumptionStore(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
             val clientRequests =
@@ -104,6 +106,7 @@ class PlaybackSessionCallbackTest {
                 PlaybackSessionCallback(
                     ApplicationProvider.getApplicationContext(),
                     repo,
+                    FakePlaybackResumptionStore(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
             val clientRequests =
@@ -135,6 +138,7 @@ class PlaybackSessionCallbackTest {
                 PlaybackSessionCallback(
                     ApplicationProvider.getApplicationContext(),
                     FakeLibraryRepository(),
+                    FakePlaybackResumptionStore(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
 
@@ -157,6 +161,7 @@ class PlaybackSessionCallbackTest {
                 PlaybackSessionCallback(
                     ApplicationProvider.getApplicationContext(),
                     FakeLibraryRepository(),
+                    FakePlaybackResumptionStore(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
 
@@ -182,6 +187,7 @@ class PlaybackSessionCallbackTest {
                 PlaybackSessionCallback(
                     appContext,
                     FakeLibraryRepository(),
+                    FakePlaybackResumptionStore(),
                     TestScope(UnconfinedTestDispatcher(testScheduler)),
                 )
 
@@ -230,6 +236,7 @@ class PlaybackSessionCallbackTest {
                     PlaybackSessionCallback(
                         appContext,
                         repo,
+                        FakePlaybackResumptionStore(),
                         TestScope(UnconfinedTestDispatcher(testScheduler)),
                     )
                 val result =
@@ -247,6 +254,63 @@ class PlaybackSessionCallbackTest {
             } finally {
                 localSession.release()
             }
+        }
+
+    @Test
+    fun `onPlaybackResumption restores saved queue, adjusted index, and position`() =
+        runTest {
+            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 20L), aTrack(id = 30L))
+                }
+            val resumptionStore =
+                FakePlaybackResumptionStore(
+                    SavedPlaybackQueue(
+                        trackIds = listOf(10L, 20L, 30L),
+                        startIndex = 2,
+                        startPositionMs = 45_000L,
+                    ),
+                )
+            val callback =
+                PlaybackSessionCallback(
+                    appContext,
+                    repo,
+                    resumptionStore,
+                    TestScope(UnconfinedTestDispatcher(testScheduler)),
+                )
+
+            val result =
+                callback
+                    .onPlaybackResumption(
+                        mediaSession = session,
+                        controller = testControllerInfo(),
+                        isForPlayback = true,
+                    ).await()
+
+            assertEquals(listOf("20", "30"), result.mediaItems.map { it.mediaId })
+            assertEquals(1, result.startIndex)
+            assertEquals(45_000L, result.startPositionMs)
+        }
+
+    @Test(expected = UnsupportedOperationException::class)
+    fun `onPlaybackResumption fails when no queue is saved`() =
+        runTest {
+            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
+            val callback =
+                PlaybackSessionCallback(
+                    appContext,
+                    FakeLibraryRepository(),
+                    FakePlaybackResumptionStore(),
+                    TestScope(UnconfinedTestDispatcher(testScheduler)),
+                )
+
+            callback
+                .onPlaybackResumption(
+                    mediaSession = session,
+                    controller = testControllerInfo(),
+                    isForPlayback = true,
+                ).await()
         }
 
     private fun testControllerInfo(

@@ -33,6 +33,7 @@ class PlaybackSessionCallback
     constructor(
         @param:ApplicationContext private val context: Context,
         private val libraryRepository: LibraryRepository,
+        private val playbackResumptionStore: PlaybackResumptionStore,
         @param:MainApplicationScope private val scope: CoroutineScope,
     ) : MediaSession.Callback {
         override fun onConnect(
@@ -136,6 +137,41 @@ class PlaybackSessionCallback
                     mediaItems = mediaItems,
                     startIndex = startIndex,
                     startPositionMs = startPositionMs,
+                )
+            }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            scope.future {
+                if (!isTrustedController(context.packageName, controller)) {
+                    throw SecurityException("Untrusted controller cannot resume playback")
+                }
+                val saved =
+                    playbackResumptionStore.read()
+                        ?: throw UnsupportedOperationException("No saved queue to resume")
+                val tracksById = libraryRepository.getTracksByIds(saved.trackIds)
+                val resolved = ArrayList<MediaItem>(saved.trackIds.size)
+                var adjustedStartIndex = 0
+                saved.trackIds.forEachIndexed { index, trackId ->
+                    val track = tracksById[trackId]
+                    if (track != null) {
+                        if (index < saved.startIndex) {
+                            adjustedStartIndex += 1
+                        }
+                        resolved += track.toMediaItem()
+                    }
+                }
+                if (resolved.isEmpty()) {
+                    throw UnsupportedOperationException("Saved tracks are no longer available")
+                }
+                val safeStartIndex = adjustedStartIndex.coerceIn(0, resolved.lastIndex)
+                MediaSession.MediaItemsWithStartPosition(
+                    resolved,
+                    safeStartIndex,
+                    saved.startPositionMs.coerceAtLeast(0L),
                 )
             }
 

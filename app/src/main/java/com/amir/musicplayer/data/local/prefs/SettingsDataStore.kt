@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.playback.SavedPlaybackQueue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import timber.log.Timber
 import java.io.IOException
@@ -140,6 +142,46 @@ class SettingsDataStore
             }
         }
 
+        /** Reads the saved playback queue snapshot for session resumption, or `null` if none exists. */
+        suspend fun readPlaybackQueue(): SavedPlaybackQueue? {
+            val prefs = safeData.first()
+            val trackIds =
+                prefs[Keys.RESUMPTION_TRACK_IDS]
+                    .orEmpty()
+                    .split(',')
+                    .mapNotNull { it.toLongOrNull() }
+            if (trackIds.isEmpty()) return null
+            val startIndex = (prefs[Keys.RESUMPTION_START_INDEX] ?: 0).coerceIn(0, trackIds.lastIndex)
+            val startPositionMs = (prefs[Keys.RESUMPTION_POSITION_MS] ?: 0L).coerceAtLeast(0L)
+            return SavedPlaybackQueue(
+                trackIds = trackIds,
+                startIndex = startIndex,
+                startPositionMs = startPositionMs,
+            )
+        }
+
+        /** Persists the active playback queue snapshot for session resumption. */
+        suspend fun savePlaybackQueue(queue: SavedPlaybackQueue) {
+            if (queue.trackIds.isEmpty()) {
+                clearPlaybackQueue()
+                return
+            }
+            dataStore.edit { prefs ->
+                prefs[Keys.RESUMPTION_TRACK_IDS] = queue.trackIds.joinToString(",")
+                prefs[Keys.RESUMPTION_START_INDEX] = queue.startIndex.coerceIn(0, queue.trackIds.lastIndex)
+                prefs[Keys.RESUMPTION_POSITION_MS] = queue.startPositionMs.coerceAtLeast(0L)
+            }
+        }
+
+        /** Clears any saved playback resumption snapshot. */
+        suspend fun clearPlaybackQueue() {
+            dataStore.edit { prefs ->
+                prefs.remove(Keys.RESUMPTION_TRACK_IDS)
+                prefs.remove(Keys.RESUMPTION_START_INDEX)
+                prefs.remove(Keys.RESUMPTION_POSITION_MS)
+            }
+        }
+
         object Keys {
             val MIN_DURATION_MS = longPreferencesKey("min_duration_ms")
             val AUDIO_OFFLOAD_ENABLED = booleanPreferencesKey("audio_offload_enabled")
@@ -150,6 +192,9 @@ class SettingsDataStore
             val LAST_THEME_SEED = intPreferencesKey("last_theme_seed")
             val FOREGROUND_SERVICE_RESTRICTED = booleanPreferencesKey("foreground_service_restricted")
             val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
+            val RESUMPTION_TRACK_IDS = stringPreferencesKey("resumption_track_ids")
+            val RESUMPTION_START_INDEX = intPreferencesKey("resumption_start_index")
+            val RESUMPTION_POSITION_MS = longPreferencesKey("resumption_position_ms")
         }
 
         companion object {

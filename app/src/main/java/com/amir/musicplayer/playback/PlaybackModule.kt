@@ -1,5 +1,6 @@
 package com.amir.musicplayer.playback
 
+import com.amir.musicplayer.data.repository.DataStorePlaybackResumptionStore
 import com.amir.musicplayer.data.repository.DataStorePlaybackServiceNoticeStore
 import dagger.Binds
 import dagger.Module
@@ -21,4 +22,8 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindPlaybackServiceNoticeStore(impl: DataStorePlaybackServiceNoticeStore): PlaybackServiceNoticeStore
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackResumptionStore(impl: DataStorePlaybackResumptionStore): PlaybackResumptionStore
 }

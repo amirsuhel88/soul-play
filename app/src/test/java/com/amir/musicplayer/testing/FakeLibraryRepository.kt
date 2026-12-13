@@ -9,7 +9,9 @@ import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.SettingsRepository
+import com.amir.musicplayer.playback.PlaybackResumptionStore
 import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
+import com.amir.musicplayer.playback.SavedPlaybackQueue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -156,6 +158,23 @@ class FakePlaybackServiceNoticeStore : PlaybackServiceNoticeStore {
 
     override suspend fun setNotificationPromptShown(shown: Boolean) {
         notificationPromptShownFlow.value = shown
+    }
+}
+
+class FakePlaybackResumptionStore(
+    initialQueue: SavedPlaybackQueue? = null,
+) : PlaybackResumptionStore {
+    var currentQueue: SavedPlaybackQueue? = initialQueue
+        private set
+
+    override suspend fun read(): SavedPlaybackQueue? = currentQueue
+
+    override suspend fun save(queue: SavedPlaybackQueue) {
+        currentQueue = queue
+    }
+
+    override suspend fun clear() {
+        currentQueue = null
     }
 }
 
