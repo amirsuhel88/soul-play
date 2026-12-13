@@ -108,6 +108,23 @@ class ServiceAudioEffectsController
             }
         }
 
+        override fun resetBandsToFlat() {
+            synchronized(lock) {
+                val current = _state.value
+                val flatBands = List(current.bandLevelsMb.size) { 0 }
+                _state.value =
+                    current.copy(
+                        bandLevelsMb = flatBands,
+                        activeSystemPresetIndex = null,
+                    )
+                backend?.let { activeBackend ->
+                    flatBands.forEachIndexed { index, level ->
+                        activeBackend.setBandLevel(index, level)
+                    }
+                }
+            }
+        }
+
         override fun setBassBoostEnabled(enabled: Boolean) {
             synchronized(lock) {
                 val updated = _state.value.copy(bassBoostEnabled = enabled)

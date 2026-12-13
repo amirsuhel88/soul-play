@@ -28,6 +28,9 @@ interface AudioEffectsController {
         levelMb: Int,
     )
 
+    /** Resets all equalizer bands to 0 mB (flat response) atomically. */
+    fun resetBandsToFlat()
+
     /** Enables or disables the Bass Boost node. */
     fun setBassBoostEnabled(enabled: Boolean)
 
