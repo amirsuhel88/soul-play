@@ -4,9 +4,9 @@ Offline-first Android music player (`com.amir.musicplayer`) built with Kotlin, J
 
 ## Features
 
-- **Library Engine:** Scoped-storage MediaStore synchronization into Room (`TrackEntity`, `AlbumEntity`, `ArtistEntity`, `FavoriteEntity`) with incremental diffing and `ContentObserver` auto-sync.
-- **Playback Architecture:** Foreground `MediaLibraryService` backed by Media3 `ExoPlayer` (`USAGE_MEDIA`, audio focus, becoming-noisy headset handling, wake lock, configurable audio offload), queue resumption via Proto DataStore, and Android Auto / Wear OS browse tree.
-- **Material 3 Expressive UI:** Dynamic album-art theming (`Palette` + WCAG >= 4.5:1 contrast), adaptive navigation (`Songs`, `Albums`, `Artists`, `Playlists`, `Settings`), `AnchoredDraggable` Now Playing sheet with `MorphingArtwork`, and 64-band FFT audio visualizer.
+- **Library Engine:** Scoped-storage MediaStore synchronization into Room (`TrackEntity`, `AlbumEntity`, `ArtistEntity`, `FavoriteEntity`) with incremental diffing, folder hierarchy extraction, and `ContentObserver` auto-sync.
+- **Playback Architecture:** Foreground `MediaLibraryService` backed by Media3 `ExoPlayer` (`USAGE_MEDIA`, audio focus, becoming-noisy headset handling, wake lock, configurable audio offload), sleep timer with 5 s fade-out, playback speed/pitch tuning, configurable crossfade transitions (`0–12 s` / gapless), queue resumption via Proto DataStore, and Android Auto / Wear OS browse tree.
+- **Material 3 Expressive UI:** Dynamic album-art theming (`Palette` + WCAG >= 4.5:1 contrast), adaptive navigation (`Songs`, `Albums`, `Artists`, `Folders`, `Playlists`, `Settings`), `AnchoredDraggable` Now Playing sheet with `MorphingArtwork`, and 64-band FFT audio visualizer.
 - **Playlists, Queue & DSP:** Custom Room playlists, Fisher-Yates shuffle with played history, drag-and-drop queue reordering, and service-owned `Equalizer`, `BassBoost`, `Virtualizer`, and `LoudnessEnhancer` with saved presets.
 - **Lyrics, Cast & Widgets:** Multi-format LRC + embedded `SYLT`/`USLT`/FLAC/MP4 lyrics parser, karaoke auto-scroll panel, optional LRCLIB lookup, Media3 `CastPlayer` routing, and Jetpack Glance home-screen playback widget.
 
