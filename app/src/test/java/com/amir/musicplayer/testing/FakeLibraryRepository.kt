@@ -9,6 +9,9 @@ import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
 import com.amir.musicplayer.domain.repository.SettingsRepository
+import com.amir.musicplayer.playback.PlaybackResumptionStore
+import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
+import com.amir.musicplayer.playback.SavedPlaybackQueue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +50,8 @@ class FakeLibraryRepository : LibraryRepository {
         tracksFlow.map { tracks ->
             tracks.filter {
                 it.title.contains(query, ignoreCase = true) ||
-                    it.artistName.contains(query, ignoreCase = true)
+                    it.artistName.contains(query, ignoreCase = true) ||
+                    it.albumTitle.contains(query, ignoreCase = true)
             }
         }
 
@@ -138,6 +142,40 @@ class FakeSettingsRepository(
 
     override suspend fun setLastThemeSeed(seedArgb: Int) {
         lastThemeSeedFlow.value = seedArgb
+    }
+}
+
+class FakePlaybackServiceNoticeStore : PlaybackServiceNoticeStore {
+    val foregroundServiceRestrictedFlow = MutableStateFlow(false)
+    val notificationPromptShownFlow = MutableStateFlow(false)
+
+    override fun observeForegroundServiceRestricted(): Flow<Boolean> = foregroundServiceRestrictedFlow
+
+    override suspend fun setForegroundServiceRestricted(restricted: Boolean) {
+        foregroundServiceRestrictedFlow.value = restricted
+    }
+
+    override fun observeNotificationPromptShown(): Flow<Boolean> = notificationPromptShownFlow
+
+    override suspend fun setNotificationPromptShown(shown: Boolean) {
+        notificationPromptShownFlow.value = shown
+    }
+}
+
+class FakePlaybackResumptionStore(
+    initialQueue: SavedPlaybackQueue? = null,
+) : PlaybackResumptionStore {
+    var currentQueue: SavedPlaybackQueue? = initialQueue
+        private set
+
+    override suspend fun read(): SavedPlaybackQueue? = currentQueue
+
+    override suspend fun save(queue: SavedPlaybackQueue) {
+        currentQueue = queue
+    }
+
+    override suspend fun clear() {
+        currentQueue = null
     }
 }
 

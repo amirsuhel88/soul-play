@@ -1,25 +1,32 @@
 package com.amir.musicplayer.playback
 
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.amir.musicplayer.di.MainApplicationScope
+import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.repository.LibraryRepository
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.guava.future
 import timber.log.Timber
 import javax.inject.Inject
 
 /**
- * Service-side [MediaSession.Callback] resolving client `mediaId` requests against Room.
+ * Service-side [MediaLibraryService.MediaLibrarySession.Callback] handling caller validation,
+ * Room-backed media resolution, playback resumption, custom commands, and Android Auto browsing.
  *
  * Clients never pass authoritative file URIs across the session boundary; every item is resolved
  * from [LibraryRepository] so deleted items are dropped and external callers cannot probe arbitrary URIs.
@@ -28,16 +35,30 @@ import javax.inject.Inject
 class PlaybackSessionCallback
     @Inject
     constructor(
+        @param:ApplicationContext private val context: Context,
         private val libraryRepository: LibraryRepository,
+        private val playbackResumptionStore: PlaybackResumptionStore,
+        private val mediaLibraryBrowser: MediaLibraryBrowser,
         @param:MainApplicationScope private val scope: CoroutineScope,
-    ) : MediaSession.Callback {
+    ) : MediaLibraryService.MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            val trusted = isTrustedController(context.packageName, controller)
+            if (!trusted) {
+                Timber.w("Rejecting untrusted MediaSession controller: %s", controller.packageName)
+                return MediaSession.ConnectionResult.reject()
+            }
             Timber.d("MediaSession client connected: %s", controller.packageName)
+            val availableSessionCommands =
+                MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                    .buildUpon()
+                    .add(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND)
+                    .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(availableSessionCommands)
                 .build()
         }
 
@@ -47,8 +68,42 @@ class PlaybackSessionCallback
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
-            Timber.w("Ignoring unknown custom command %s from %s", customCommand.customAction, controller.packageName)
-            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            if (!isTrustedController(context.packageName, controller)) {
+                Timber.w(
+                    "Rejecting custom command %s from untrusted %s",
+                    customCommand.customAction,
+                    controller.packageName,
+                )
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            }
+            return when (customCommand.customAction) {
+                PlaybackSessionCommands.ACTION_TOGGLE_FAVORITE ->
+                    scope.future {
+                        val trackId =
+                            session.player.currentMediaItem
+                                ?.mediaId
+                                ?.toLongOrNull()
+                        if (trackId == null) {
+                            SessionResult(SessionError.ERROR_INVALID_STATE)
+                        } else {
+                            when (val outcome = libraryRepository.toggleFavorite(trackId)) {
+                                is Outcome.Success -> {
+                                    setCustomActions(session = session, isFavorite = outcome.value)
+                                    SessionResult(SessionResult.RESULT_SUCCESS)
+                                }
+                                is Outcome.Failure -> SessionResult(SessionError.ERROR_IO)
+                            }
+                        }
+                    }
+                else -> {
+                    Timber.w(
+                        "Ignoring unknown custom command %s from %s",
+                        customCommand.customAction,
+                        controller.packageName,
+                    )
+                    Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+                }
+            }
         }
 
         override fun onAddMediaItems(
@@ -75,17 +130,179 @@ class PlaybackSessionCallback
                 )
             }
 
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            scope.future {
+                if (!isTrustedController(context.packageName, controller)) {
+                    throw SecurityException("Untrusted controller cannot resume playback")
+                }
+                val saved =
+                    playbackResumptionStore.read()
+                        ?: throw UnsupportedOperationException("No saved queue to resume")
+                val tracksById = libraryRepository.getTracksByIds(saved.trackIds)
+                val resolved = ArrayList<MediaItem>(saved.trackIds.size)
+                var adjustedStartIndex = 0
+                saved.trackIds.forEachIndexed { index, trackId ->
+                    val track = tracksById[trackId]
+                    if (track != null) {
+                        if (index < saved.startIndex) {
+                            adjustedStartIndex += 1
+                        }
+                        resolved += track.toMediaItem()
+                    }
+                }
+                if (resolved.isEmpty()) {
+                    throw UnsupportedOperationException("Saved tracks are no longer available")
+                }
+                val safeStartIndex = adjustedStartIndex.coerceIn(0, resolved.lastIndex)
+                MediaSession.MediaItemsWithStartPosition(
+                    resolved,
+                    safeStartIndex,
+                    saved.startPositionMs.coerceAtLeast(0L),
+                )
+            }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibraryService.MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            if (!isTrustedController(context.packageName, browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                Futures.immediateFuture(LibraryResult.ofItem(mediaLibraryBrowser.getRootItem(), params))
+            }
+
+        override fun onGetItem(
+            session: MediaLibraryService.MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            if (!isTrustedController(context.packageName, browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                scope.future {
+                    val item = mediaLibraryBrowser.getItem(mediaId)
+                    if (item != null) {
+                        LibraryResult.ofItem(item, null)
+                    } else {
+                        LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+                    }
+                }
+            }
+
+        override fun onGetChildren(
+            session: MediaLibraryService.MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            if (!isTrustedController(context.packageName, browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                scope.future {
+                    val children = mediaLibraryBrowser.getChildren(parentId, page, pageSize)
+                    if (children != null) {
+                        LibraryResult.ofItemList(ImmutableList.copyOf(children), params)
+                    } else {
+                        LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+                    }
+                }
+            }
+
+        override fun onSearch(
+            session: MediaLibraryService.MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> =
+            if (!isTrustedController(context.packageName, browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                scope.future {
+                    val matches = mediaLibraryBrowser.search(query = query, page = 0, pageSize = Int.MAX_VALUE)
+                    session.notifySearchResultChanged(browser, query, matches.size, params)
+                    LibraryResult.ofVoid(params)
+                }
+            }
+
+        override fun onGetSearchResult(
+            session: MediaLibraryService.MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            if (!isTrustedController(context.packageName, browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                scope.future {
+                    val items = mediaLibraryBrowser.search(query = query, page = page, pageSize = pageSize)
+                    LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+                }
+            }
+
+        /** Updates custom media button preferences exposed to notifications and external controllers. */
+        fun setCustomActions(
+            session: MediaSession,
+            isFavorite: Boolean,
+        ) {
+            session.setMediaButtonPreferences(
+                listOf(PlaybackSessionCommands.buildFavoriteButton(context, isFavorite)),
+            )
+        }
+
+        internal fun isTrustedController(
+            sessionPackageName: String,
+            controller: MediaSession.ControllerInfo,
+        ): Boolean = controller.packageName == sessionPackageName || controller.isTrusted
+
         private suspend fun resolveMediaItems(mediaItems: List<MediaItem>): List<MediaItem> {
-            val ids = mediaItems.mapNotNull { it.mediaId.toLongOrNull() }
-            if (ids.isEmpty()) return emptyList()
-            val tracksById = libraryRepository.getTracksByIds(ids)
-            return mediaItems.mapNotNull { item ->
-                val id = item.mediaId.toLongOrNull() ?: return@mapNotNull null
-                tracksById[id]?.toMediaItem()
+            val voiceQuery = extractVoiceSearchQuery(mediaItems)
+            return if (voiceQuery != null) {
+                mediaLibraryBrowser.searchForPlayback(voiceQuery)
+            } else {
+                val ids = mediaItems.mapNotNull { it.mediaId.toLongOrNull() }
+                if (ids.isEmpty()) {
+                    emptyList()
+                } else {
+                    val tracksById = libraryRepository.getTracksByIds(ids)
+                    mediaItems.mapNotNull { item ->
+                        val id = item.mediaId.toLongOrNull() ?: return@mapNotNull null
+                        tracksById[id]?.toMediaItem()
+                    }
+                }
             }
         }
 
         private suspend fun resolveMediaItemsWithStartPosition(
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): MediaSession.MediaItemsWithStartPosition {
+            val voiceQuery = extractVoiceSearchQuery(mediaItems)
+            if (voiceQuery != null) {
+                val matches = mediaLibraryBrowser.searchForPlayback(voiceQuery)
+                return if (matches.isEmpty()) {
+                    MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+                } else {
+                    MediaSession.MediaItemsWithStartPosition(matches, 0, 0L)
+                }
+            }
+            return resolveByIdsWithStartPosition(
+                mediaItems = mediaItems,
+                startIndex = startIndex,
+                startPositionMs = startPositionMs,
+            )
+        }
+
+        private suspend fun resolveByIdsWithStartPosition(
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
@@ -128,4 +345,13 @@ class PlaybackSessionCallback
                 safeStartPositionMs,
             )
         }
+
+        private fun extractVoiceSearchQuery(mediaItems: List<MediaItem>): String? =
+            mediaItems
+                .singleOrNull()
+                ?.takeIf { it.mediaId.isBlank() }
+                ?.requestMetadata
+                ?.searchQuery
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
     }

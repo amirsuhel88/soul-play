@@ -1,16 +1,21 @@
 package com.amir.musicplayer.playback
 
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import androidx.media3.test.utils.FakePlayer
 import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakePlaybackResumptionStore
 import com.amir.musicplayer.testing.aTrack
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.guava.await
@@ -19,6 +24,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,14 +38,26 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlaybackSessionCallbackTest {
-    private lateinit var session: MediaSession
+    private lateinit var appContext: Context
+    private lateinit var session: MediaLibraryService.MediaLibrarySession
 
     @Before
     fun setUp() {
+        appContext = ApplicationProvider.getApplicationContext()
+        val repo = FakeLibraryRepository()
         session =
-            MediaSession
-                .Builder(ApplicationProvider.getApplicationContext(), FakePlayer())
-                .setId(UUID.randomUUID().toString())
+            MediaLibraryService.MediaLibrarySession
+                .Builder(
+                    appContext,
+                    FakePlayer(),
+                    PlaybackSessionCallback(
+                        context = appContext,
+                        libraryRepository = repo,
+                        playbackResumptionStore = FakePlaybackResumptionStore(),
+                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+                        scope = TestScope(UnconfinedTestDispatcher()),
+                    ),
+                ).setId(UUID.randomUUID().toString())
                 .build()
     }
 
@@ -58,7 +77,7 @@ class PlaybackSessionCallbackTest {
                             aTrack(id = 20L, title = "Song Twenty"),
                         )
                 }
-            val callback = PlaybackSessionCallback(repo, TestScope(UnconfinedTestDispatcher(testScheduler)))
+            val callback = createCallback(repo = repo)
             val clientRequests =
                 listOf(
                     MediaItem
@@ -92,7 +111,7 @@ class PlaybackSessionCallbackTest {
                 FakeLibraryRepository().apply {
                     tracksFlow.value = listOf(aTrack(id = 2L), aTrack(id = 3L))
                 }
-            val callback = PlaybackSessionCallback(repo, TestScope(UnconfinedTestDispatcher(testScheduler)))
+            val callback = createCallback(repo = repo)
             val clientRequests =
                 listOf(
                     MediaItem.Builder().setMediaId("999").build(),
@@ -118,11 +137,7 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onCustomCommand rejects unknown commands`() =
         runTest {
-            val callback =
-                PlaybackSessionCallback(
-                    FakeLibraryRepository(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             val result =
                 callback
@@ -139,11 +154,7 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onSetMediaItems with only unknown ids returns unset startIndex`() =
         runTest {
-            val callback =
-                PlaybackSessionCallback(
-                    FakeLibraryRepository(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             val result =
                 callback
@@ -159,14 +170,213 @@ class PlaybackSessionCallbackTest {
             assertEquals(C.INDEX_UNSET, result.startIndex)
         }
 
-    private fun testControllerInfo(): MediaSession.ControllerInfo =
+    @Test
+    fun `onConnect accepts trusted and own-package controllers and rejects untrusted ones`() =
+        runTest {
+            val callback = createCallback()
+
+            val ownResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = appContext.packageName, isTrusted = false),
+                )
+            assertTrue(ownResult.isAccepted)
+            assertTrue(ownResult.availableSessionCommands.contains(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND))
+
+            val trustedResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = "com.android.systemui", isTrusted = true),
+                )
+            assertTrue(trustedResult.isAccepted)
+
+            val untrustedResult =
+                callback.onConnect(
+                    session,
+                    testControllerInfo(packageName = "com.evil.app", isTrusted = false),
+                )
+            assertFalse(untrustedResult.isAccepted)
+        }
+
+    @Test
+    fun `onCustomCommand toggles favorite for active track`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 42L, isFavorite = false))
+                }
+            val player =
+                FakePlayer().apply {
+                    setMediaItem(aTrack(id = 42L).toMediaItem())
+                }
+            val localSession =
+                MediaSession
+                    .Builder(appContext, player)
+                    .setId(UUID.randomUUID().toString())
+                    .build()
+            try {
+                val callback = createCallback(repo = repo)
+                val result =
+                    callback
+                        .onCustomCommand(
+                            session = localSession,
+                            controller = testControllerInfo(),
+                            customCommand = PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND,
+                            args = Bundle.EMPTY,
+                        ).await()
+
+                assertEquals(SessionResult.RESULT_SUCCESS, result.resultCode)
+                val updated = repo.tracksFlow.value.first()
+                assertTrue(updated.isFavorite)
+            } finally {
+                localSession.release()
+            }
+        }
+
+    @Test
+    fun `onPlaybackResumption restores saved queue, adjusted index, and position`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 20L), aTrack(id = 30L))
+                }
+            val resumptionStore =
+                FakePlaybackResumptionStore(
+                    SavedPlaybackQueue(
+                        trackIds = listOf(10L, 20L, 30L),
+                        startIndex = 2,
+                        startPositionMs = 45_000L,
+                    ),
+                )
+            val callback = createCallback(repo = repo, resumptionStore = resumptionStore)
+
+            val result =
+                callback
+                    .onPlaybackResumption(
+                        mediaSession = session,
+                        controller = testControllerInfo(),
+                        isForPlayback = true,
+                    ).await()
+
+            assertEquals(listOf("20", "30"), result.mediaItems.map { it.mediaId })
+            assertEquals(1, result.startIndex)
+            assertEquals(45_000L, result.startPositionMs)
+        }
+
+    @Test(expected = UnsupportedOperationException::class)
+    fun `onPlaybackResumption fails when no queue is saved`() =
+        runTest {
+            val callback = createCallback()
+
+            callback
+                .onPlaybackResumption(
+                    mediaSession = session,
+                    controller = testControllerInfo(),
+                    isForPlayback = true,
+                ).await()
+        }
+
+    @Test
+    fun `onAddMediaItems resolves voice search query from RequestMetadata`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value =
+                        listOf(
+                            aTrack(id = 1L, title = "Starlight", artistName = "Muse"),
+                            aTrack(id = 2L, title = "Moonwalk", artistName = "Other"),
+                        )
+                }
+            val callback = createCallback(repo = repo)
+            val voiceItem =
+                MediaItem
+                    .Builder()
+                    .setRequestMetadata(
+                        MediaItem.RequestMetadata
+                            .Builder()
+                            .setSearchQuery("Starlight")
+                            .build(),
+                    ).build()
+
+            val resolved =
+                callback
+                    .onAddMediaItems(
+                        mediaSession = session,
+                        controller = testControllerInfo(),
+                        mediaItems = listOf(voiceItem),
+                    ).await()
+
+            assertEquals(listOf("1"), resolved.map { it.mediaId })
+        }
+
+    @Test
+    fun `library browse and search reject untrusted controllers and page trusted results`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 1L, title = "Alpha"), aTrack(id = 2L, title = "Beta"))
+                }
+            val callback = createCallback(repo = repo)
+
+            val untrustedRoot =
+                callback
+                    .onGetLibraryRoot(
+                        session = session,
+                        browser = testControllerInfo(packageName = "com.evil.app", isTrusted = false),
+                        params = null,
+                    ).await()
+            assertEquals(SessionError.ERROR_PERMISSION_DENIED, untrustedRoot.resultCode)
+
+            val childrenResult =
+                callback
+                    .onGetChildren(
+                        session = session,
+                        browser = testControllerInfo(),
+                        parentId = MediaLibraryBrowser.ID_SONGS,
+                        page = 0,
+                        pageSize = 1,
+                        params = null,
+                    ).await()
+            assertEquals(LibraryResult.RESULT_SUCCESS, childrenResult.resultCode)
+            assertEquals(listOf("1"), childrenResult.value?.map { it.mediaId })
+
+            val searchResult =
+                callback
+                    .onGetSearchResult(
+                        session = session,
+                        browser = testControllerInfo(),
+                        query = "Beta",
+                        page = 0,
+                        pageSize = 10,
+                        params = null,
+                    ).await()
+            assertEquals(LibraryResult.RESULT_SUCCESS, searchResult.resultCode)
+            assertEquals(listOf("2"), searchResult.value?.map { it.mediaId })
+        }
+
+    private fun TestScope.createCallback(
+        repo: FakeLibraryRepository = FakeLibraryRepository(),
+        resumptionStore: FakePlaybackResumptionStore = FakePlaybackResumptionStore(),
+    ): PlaybackSessionCallback =
+        PlaybackSessionCallback(
+            context = appContext,
+            libraryRepository = repo,
+            playbackResumptionStore = resumptionStore,
+            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+            scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+
+    private fun testControllerInfo(
+        packageName: String = "com.amir.musicplayer.test",
+        isTrusted: Boolean = true,
+    ): MediaSession.ControllerInfo =
         MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-            "com.amir.musicplayer.test",
+            packageName,
             0,
             0,
             1,
             1,
-            true,
+            isTrusted,
             Bundle.EMPTY,
             true,
         )

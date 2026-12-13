@@ -13,7 +13,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import com.amir.musicplayer.ui.detail.ArtistDetailRoute
 import com.amir.musicplayer.ui.library.LibraryRoute
 import com.amir.musicplayer.ui.library.LibraryViewModel
 import com.amir.musicplayer.ui.nowplaying.NowPlayingSheet
+import com.amir.musicplayer.ui.permission.NotificationPermissionEffect
 import com.amir.musicplayer.ui.settings.SettingsRoute
 import com.amir.musicplayer.ui.theme.NowPlayingTheme
 import com.amir.musicplayer.ui.theme.ThemeUiState
@@ -53,6 +56,8 @@ fun AppRoot(
     libraryViewModel: LibraryViewModel,
     themeState: ThemeUiState,
     modifier: Modifier = Modifier,
+    openNowPlayingSignal: Int = 0,
+    onOpenNowPlayingHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -60,10 +65,31 @@ fun AppRoot(
     val scope = rememberCoroutineScope()
     val currentTrack by libraryViewModel.currentTrack.collectAsStateWithLifecycle()
     val playbackState by libraryViewModel.playbackState.collectAsStateWithLifecycle()
+    val notificationPromptShown by libraryViewModel.notificationPromptShown.collectAsStateWithLifecycle()
+
+    NotificationPermissionEffect(
+        isPlaybackStarted = playbackState.isPlaying || playbackState.playWhenReady,
+        promptAlreadyShown = notificationPromptShown,
+        onPromptHandled = libraryViewModel::onNotificationPermissionPromptHandled,
+    )
 
     LaunchedEffect(libraryViewModel, resources) {
         libraryViewModel.playbackErrorEvents.collect { messageRes ->
             snackbarHostState.showSnackbar(message = resources.getString(messageRes))
+        }
+    }
+
+    LaunchedEffect(libraryViewModel, resources) {
+        libraryViewModel.foregroundServiceRestrictedEvents.collect { messageRes ->
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = resources.getString(messageRes),
+                    actionLabel = resources.getString(R.string.library_settings_action),
+                    duration = SnackbarDuration.Long,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigate(SettingsRoute)
+            }
         }
     }
 
@@ -87,6 +113,8 @@ fun AppRoot(
                         snackbarHostState.showSnackbar(message = resources.getString(msgRes))
                     }
                 },
+                openNowPlayingSignal = openNowPlayingSignal,
+                onOpenNowPlayingHandled = onOpenNowPlayingHandled,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

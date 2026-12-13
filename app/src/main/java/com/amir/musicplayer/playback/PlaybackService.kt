@@ -3,13 +3,21 @@ package com.amir.musicplayer.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import com.amir.musicplayer.MainActivity
+import com.amir.musicplayer.R
+import com.amir.musicplayer.di.MainApplicationScope
 import com.amir.musicplayer.di.MainDispatcher
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
@@ -17,18 +25,28 @@ import com.amir.musicplayer.playback.PlaybackErrorSkipPolicy.ErrorAction
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
+private const val RESUMPTION_SAVE_INTERVAL_MS = 5_000L
+private const val NOTIFICATION_CHANNEL_PLAYBACK = "soul_play_playback"
+private const val NOTIFICATION_ID_PLAYBACK = 1001
+
 /**
- * Foreground [MediaSessionService] that owns [ExoPlayer] and the system [MediaSession].
+ * Foreground [MediaLibraryService] that owns [ExoPlayer], the system [MediaLibrarySession],
+ * notification integration, and Android Auto/Wear OS library browsing.
  */
 @AndroidEntryPoint
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var sessionCallback: PlaybackSessionCallback
 
@@ -39,23 +57,40 @@ class PlaybackService : MediaSessionService() {
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
+    lateinit var serviceNoticeStore: PlaybackServiceNoticeStore
+
+    @Inject
+    lateinit var playbackResumptionStore: PlaybackResumptionStore
+
+    @Inject
     lateinit var libraryRepository: LibraryRepository
 
     @Inject
     lateinit var spectrumBridge: PcmSpectrumBridge
 
     @Inject
+    lateinit var appBitmapLoader: AppBitmapLoader
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
-    private var session: MediaSession? = null
+    @Inject
+    @MainApplicationScope
+    lateinit var applicationScope: CoroutineScope
+
+    private var session: MediaLibrarySession? = null
     private var serviceScope: CoroutineScope? = null
+    private var resumptionTickerJob: Job? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
+    private val currentTrackIdFlow = MutableStateFlow<Long?>(null)
 
     override fun onCreate() {
         super.onCreate()
         val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
         serviceScope = scope
+        registerForegroundServiceListener(scope)
+        configureNotificationProvider()
 
         val player =
             exoPlayerFactory.create(
@@ -73,17 +108,52 @@ class PlaybackService : MediaSessionService() {
                 }
         }
 
-        session =
-            MediaSession
-                .Builder(this, player)
-                .setCallback(sessionCallback)
-                .setSessionActivity(mainActivityPendingIntent())
-                .build()
+        val createdSession = buildMediaSession(player)
+        session = createdSession
+        sessionCallback.setCustomActions(session = createdSession, isFavorite = false)
+
+        scope.launch {
+            combine(
+                currentTrackIdFlow,
+                libraryRepository.observeTracks(),
+            ) { trackId, tracks ->
+                trackId != null && tracks.any { it.id == trackId && it.isFavorite }
+            }.distinctUntilChanged()
+                .collect { isFavorite ->
+                    session?.let { activeSession ->
+                        sessionCallback.setCustomActions(session = activeSession, isFavorite = isFavorite)
+                    }
+                }
+        }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = session?.player
+        if (
+            PlaybackServiceLifecyclePolicy.shouldStopOnTaskRemoved(
+                hasPlayer = player != null,
+                playWhenReady = player?.playWhenReady == true,
+                mediaItemCount = player?.mediaItemCount ?: 0,
+            )
+        ) {
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
 
     override fun onDestroy() {
+        unregisterForegroundServiceListener()
+        resumptionTickerJob?.cancel()
+        resumptionTickerJob = null
+        session?.player?.let { player ->
+            capturePlaybackQueue(player)?.let { snapshot ->
+                applicationScope.launch {
+                    playbackResumptionStore.save(snapshot)
+                }
+            }
+        }
         spectrumBridge.clear()
         serviceScope?.cancel()
         serviceScope = null
@@ -95,10 +165,56 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
+    @OptIn(UnstableApi::class)
+    private fun registerForegroundServiceListener(scope: CoroutineScope) {
+        // Media3 marks MediaSessionService.Listener @UnstableApi in 1.10.x; isolate it here.
+        setListener(
+            object : MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    Timber.w("System blocked playback foreground service start")
+                    scope.launch {
+                        serviceNoticeStore.setForegroundServiceRestricted(true)
+                    }
+                }
+            },
+        )
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun unregisterForegroundServiceListener() {
+        clearListener()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun buildMediaSession(player: ExoPlayer): MediaLibrarySession =
+        // MediaLibrarySession.Builder.setBitmapLoader is @UnstableApi in Media3 1.10.x; isolate here.
+        MediaLibrarySession
+            .Builder(this, player, sessionCallback)
+            .setBitmapLoader(appBitmapLoader)
+            .setSessionActivity(mainActivityPendingIntent())
+            .build()
+
+    @OptIn(UnstableApi::class)
+    private fun configureNotificationProvider() {
+        // DefaultMediaNotificationProvider is marked @UnstableApi in Media3 1.10.x; isolate here.
+        val provider =
+            DefaultMediaNotificationProvider
+                .Builder(this)
+                .setChannelId(NOTIFICATION_CHANNEL_PLAYBACK)
+                .setChannelName(R.string.notification_channel_playback)
+                .setNotificationId(NOTIFICATION_ID_PLAYBACK)
+                .build()
+                .apply {
+                    setSmallIcon(R.drawable.ic_stat_music)
+                }
+        setMediaNotificationProvider(provider)
+    }
+
     private fun mainActivityPendingIntent(): PendingIntent {
         val intent =
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(PlaybackSessionCommands.EXTRA_OPEN_NOW_PLAYING, true)
             }
         return PendingIntent.getActivity(
             this,
@@ -113,15 +229,52 @@ class PlaybackService : MediaSessionService() {
         scope: CoroutineScope,
     ): Player.Listener =
         object : Player.Listener {
+            override fun onTimelineChanged(
+                timeline: Timeline,
+                reason: Int,
+            ) {
+                persistSnapshot(player = player, scope = scope)
+            }
+
+            override fun onMediaItemTransition(
+                mediaItem: MediaItem?,
+                reason: Int,
+            ) {
+                currentTrackIdFlow.value = mediaItem?.mediaId?.toLongOrNull()
+                persistSnapshot(player = player, scope = scope)
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                persistSnapshot(player = player, scope = scope)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
+                }
+                if (
+                    PlaybackServiceLifecyclePolicy.shouldStopOnPlaybackEnded(
+                        playbackState = playbackState,
+                        repeatMode = player.repeatMode,
+                    )
+                ) {
+                    player.playWhenReady = false
+                    stopSelf()
                 }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     errorSkipPolicy.onPlaybackHealthy()
+                    startResumptionTicker(player = player, scope = scope)
+                } else {
+                    resumptionTickerJob?.cancel()
+                    resumptionTickerJob = null
+                    persistSnapshot(player = player, scope = scope)
                 }
             }
 
@@ -164,6 +317,51 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
+
+    private fun startResumptionTicker(
+        player: Player,
+        scope: CoroutineScope,
+    ) {
+        resumptionTickerJob?.cancel()
+        resumptionTickerJob =
+            scope.launch {
+                while (isActive) {
+                    delay(RESUMPTION_SAVE_INTERVAL_MS)
+                    persistSnapshot(player = player, scope = scope)
+                }
+            }
+    }
+
+    private fun persistSnapshot(
+        player: Player,
+        scope: CoroutineScope,
+    ) {
+        val snapshot = capturePlaybackQueue(player) ?: return
+        scope.launch {
+            playbackResumptionStore.save(snapshot)
+        }
+    }
+
+    private fun capturePlaybackQueue(player: Player): SavedPlaybackQueue? {
+        val count = player.mediaItemCount
+        val trackIds =
+            buildList(count) {
+                for (index in 0 until count) {
+                    player
+                        .getMediaItemAt(index)
+                        .mediaId
+                        .toLongOrNull()
+                        ?.let(::add)
+                }
+            }
+        if (trackIds.isEmpty()) return null
+        val startIndex = player.currentMediaItemIndex.coerceIn(0, trackIds.lastIndex)
+        return SavedPlaybackQueue(
+            trackIds = trackIds,
+            startIndex = startIndex,
+            startPositionMs = player.currentPosition.coerceAtLeast(0L),
+        )
+    }
 
     private fun broadcastTrackSkipped(trackId: Long?) {
         val activeSession = session ?: return
