@@ -11,6 +11,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -41,10 +42,11 @@ private const val NOTIFICATION_CHANNEL_PLAYBACK = "soul_play_playback"
 private const val NOTIFICATION_ID_PLAYBACK = 1001
 
 /**
- * Foreground [MediaSessionService] that owns [ExoPlayer] and the system [MediaSession].
+ * Foreground [MediaLibraryService] that owns [ExoPlayer], the system [MediaLibrarySession],
+ * notification integration, and Android Auto/Wear OS library browsing.
  */
 @AndroidEntryPoint
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var sessionCallback: PlaybackSessionCallback
 
@@ -77,7 +79,7 @@ class PlaybackService : MediaSessionService() {
     @MainApplicationScope
     lateinit var applicationScope: CoroutineScope
 
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var serviceScope: CoroutineScope? = null
     private var resumptionTickerJob: Job? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
@@ -125,7 +127,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -184,11 +186,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildMediaSession(player: ExoPlayer): MediaSession =
-        // MediaSession.Builder.setBitmapLoader is @UnstableApi in Media3 1.10.x; isolate here.
-        MediaSession
-            .Builder(this, player)
-            .setCallback(sessionCallback)
+    private fun buildMediaSession(player: ExoPlayer): MediaLibrarySession =
+        // MediaLibrarySession.Builder.setBitmapLoader is @UnstableApi in Media3 1.10.x; isolate here.
+        MediaLibrarySession
+            .Builder(this, player, sessionCallback)
             .setBitmapLoader(appBitmapLoader)
             .setSessionActivity(mainActivityPendingIntent())
             .build()

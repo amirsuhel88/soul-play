@@ -1,10 +1,12 @@
 package com.amir.musicplayer.playback
 
+import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
@@ -35,14 +37,26 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlaybackSessionCallbackTest {
-    private lateinit var session: MediaSession
+    private lateinit var appContext: Context
+    private lateinit var session: MediaLibraryService.MediaLibrarySession
 
     @Before
     fun setUp() {
+        appContext = ApplicationProvider.getApplicationContext()
+        val repo = FakeLibraryRepository()
         session =
-            MediaSession
-                .Builder(ApplicationProvider.getApplicationContext(), FakePlayer())
-                .setId(UUID.randomUUID().toString())
+            MediaLibraryService.MediaLibrarySession
+                .Builder(
+                    appContext,
+                    FakePlayer(),
+                    PlaybackSessionCallback(
+                        context = appContext,
+                        libraryRepository = repo,
+                        playbackResumptionStore = FakePlaybackResumptionStore(),
+                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+                        scope = TestScope(UnconfinedTestDispatcher()),
+                    ),
+                ).setId(UUID.randomUUID().toString())
                 .build()
     }
 
@@ -62,13 +76,7 @@ class PlaybackSessionCallbackTest {
                             aTrack(id = 20L, title = "Song Twenty"),
                         )
                 }
-            val callback =
-                PlaybackSessionCallback(
-                    ApplicationProvider.getApplicationContext(),
-                    repo,
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback(repo = repo)
             val clientRequests =
                 listOf(
                     MediaItem
@@ -102,13 +110,7 @@ class PlaybackSessionCallbackTest {
                 FakeLibraryRepository().apply {
                     tracksFlow.value = listOf(aTrack(id = 2L), aTrack(id = 3L))
                 }
-            val callback =
-                PlaybackSessionCallback(
-                    ApplicationProvider.getApplicationContext(),
-                    repo,
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback(repo = repo)
             val clientRequests =
                 listOf(
                     MediaItem.Builder().setMediaId("999").build(),
@@ -134,13 +136,7 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onCustomCommand rejects unknown commands`() =
         runTest {
-            val callback =
-                PlaybackSessionCallback(
-                    ApplicationProvider.getApplicationContext(),
-                    FakeLibraryRepository(),
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             val result =
                 callback
@@ -157,13 +153,7 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onSetMediaItems with only unknown ids returns unset startIndex`() =
         runTest {
-            val callback =
-                PlaybackSessionCallback(
-                    ApplicationProvider.getApplicationContext(),
-                    FakeLibraryRepository(),
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             val result =
                 callback
@@ -182,14 +172,7 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onConnect accepts trusted and own-package controllers and rejects untrusted ones`() =
         runTest {
-            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val callback =
-                PlaybackSessionCallback(
-                    appContext,
-                    FakeLibraryRepository(),
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             val ownResult =
                 callback.onConnect(
@@ -217,7 +200,6 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onCustomCommand toggles favorite for active track`() =
         runTest {
-            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
             val repo =
                 FakeLibraryRepository().apply {
                     tracksFlow.value = listOf(aTrack(id = 42L, isFavorite = false))
@@ -232,13 +214,7 @@ class PlaybackSessionCallbackTest {
                     .setId(UUID.randomUUID().toString())
                     .build()
             try {
-                val callback =
-                    PlaybackSessionCallback(
-                        appContext,
-                        repo,
-                        FakePlaybackResumptionStore(),
-                        TestScope(UnconfinedTestDispatcher(testScheduler)),
-                    )
+                val callback = createCallback(repo = repo)
                 val result =
                     callback
                         .onCustomCommand(
@@ -259,7 +235,6 @@ class PlaybackSessionCallbackTest {
     @Test
     fun `onPlaybackResumption restores saved queue, adjusted index, and position`() =
         runTest {
-            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
             val repo =
                 FakeLibraryRepository().apply {
                     tracksFlow.value = listOf(aTrack(id = 20L), aTrack(id = 30L))
@@ -272,13 +247,7 @@ class PlaybackSessionCallbackTest {
                         startPositionMs = 45_000L,
                     ),
                 )
-            val callback =
-                PlaybackSessionCallback(
-                    appContext,
-                    repo,
-                    resumptionStore,
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback(repo = repo, resumptionStore = resumptionStore)
 
             val result =
                 callback
@@ -296,14 +265,7 @@ class PlaybackSessionCallbackTest {
     @Test(expected = UnsupportedOperationException::class)
     fun `onPlaybackResumption fails when no queue is saved`() =
         runTest {
-            val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val callback =
-                PlaybackSessionCallback(
-                    appContext,
-                    FakeLibraryRepository(),
-                    FakePlaybackResumptionStore(),
-                    TestScope(UnconfinedTestDispatcher(testScheduler)),
-                )
+            val callback = createCallback()
 
             callback
                 .onPlaybackResumption(
@@ -312,6 +274,18 @@ class PlaybackSessionCallbackTest {
                     isForPlayback = true,
                 ).await()
         }
+
+    private fun TestScope.createCallback(
+        repo: FakeLibraryRepository = FakeLibraryRepository(),
+        resumptionStore: FakePlaybackResumptionStore = FakePlaybackResumptionStore(),
+    ): PlaybackSessionCallback =
+        PlaybackSessionCallback(
+            context = appContext,
+            libraryRepository = repo,
+            playbackResumptionStore = resumptionStore,
+            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+            scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        )
 
     private fun testControllerInfo(
         packageName: String = "com.amir.musicplayer.test",

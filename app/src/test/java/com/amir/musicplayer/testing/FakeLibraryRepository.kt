@@ -50,7 +50,8 @@ class FakeLibraryRepository : LibraryRepository {
         tracksFlow.map { tracks ->
             tracks.filter {
                 it.title.contains(query, ignoreCase = true) ||
-                    it.artistName.contains(query, ignoreCase = true)
+                    it.artistName.contains(query, ignoreCase = true) ||
+                    it.albumTitle.contains(query, ignoreCase = true)
             }
         }
 

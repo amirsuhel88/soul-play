@@ -52,6 +52,7 @@ interface TrackDao {
         LEFT JOIN favorites ON tracks.id = favorites.trackId
         WHERE tracks.title LIKE '%' || :query || '%'
            OR tracks.artistName LIKE '%' || :query || '%'
+           OR tracks.albumTitle LIKE '%' || :query || '%'
         ORDER BY tracks.title COLLATE NOCASE ASC
         LIMIT 100
         """,
