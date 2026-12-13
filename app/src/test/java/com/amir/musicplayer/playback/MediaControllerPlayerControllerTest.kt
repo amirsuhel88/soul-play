@@ -280,4 +280,47 @@ class MediaControllerPlayerControllerTest {
                 controllerScope.cancel()
             }
         }
+
+    @Test
+    fun `restored queue metadata preserves shuffle state and original pre-shuffle order`() =
+        runTest {
+            val controllerScope = TestScope(StandardTestDispatcher(testScheduler))
+            try {
+                val fake = FakeJvmPlayer()
+                val t1 = aTrack(id = 1L, title = "One")
+                val t2 = aTrack(id = 2L, title = "Two")
+                val t3 = aTrack(id = 3L, title = "Three")
+                fake.setQueue(listOf(t2.toMediaItem(), t3.toMediaItem(), t1.toMediaItem()), startIndex = 0)
+                fake.repeatModeValue = Player.REPEAT_MODE_ALL
+
+                lateinit var capturedCallbacks: PlayerSessionCallbacks
+                val connector =
+                    object : MediaPlayerConnector {
+                        override suspend fun connect(callbacks: PlayerSessionCallbacks): Player {
+                            capturedCallbacks = callbacks
+                            return fake.player
+                        }
+                    }
+                val controller = MediaControllerPlayerController(connector, controllerScope)
+                runCurrent()
+
+                capturedCallbacks.onQueueMetadataUpdated(
+                    shuffleEnabled = true,
+                    originalTrackIds = listOf(1L, 2L, 3L),
+                )
+                runCurrent()
+
+                assertEquals(true, controller.state.value.shuffleEnabled)
+                assertEquals(RepeatMode.All, controller.state.value.repeatMode)
+                assertEquals(listOf(2L, 3L, 1L), controller.queue.value.map { it.id })
+
+                controller.setShuffleEnabled(false)
+                runCurrent()
+                assertEquals(false, controller.state.value.shuffleEnabled)
+                assertEquals(listOf(1L, 2L, 3L), controller.queue.value.map { it.id })
+                assertEquals(2L, controller.currentTrack.value?.id)
+            } finally {
+                controllerScope.cancel()
+            }
+        }
 }

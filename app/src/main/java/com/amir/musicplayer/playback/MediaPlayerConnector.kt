@@ -28,6 +28,12 @@ interface PlayerSessionCallbacks {
 
     /** Invoked when [PlaybackService] halted playback after consecutive errors. */
     fun onPlaybackFailed()
+
+    /** Invoked when [PlaybackService] publishes restored or updated shuffle/original-order metadata. */
+    fun onQueueMetadataUpdated(
+        shuffleEnabled: Boolean,
+        originalTrackIds: List<Long>,
+    ) = Unit
 }
 
 /**
@@ -35,6 +41,12 @@ interface PlayerSessionCallbacks {
  */
 interface MediaPlayerConnector {
     suspend fun connect(callbacks: PlayerSessionCallbacks): Player
+
+    /** Pushes updated shuffle and original queue order metadata to the connected session. */
+    fun sendQueueMetadata(
+        shuffleEnabled: Boolean,
+        originalTrackIds: List<Long>,
+    ) = Unit
 }
 
 /**
@@ -46,12 +58,27 @@ class AndroidMediaControllerConnector
     constructor(
         @param:ApplicationContext private val context: Context,
     ) : MediaPlayerConnector {
+        @Volatile
+        private var activeController: MediaController? = null
+
         override suspend fun connect(callbacks: PlayerSessionCallbacks): Player {
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
             val listener =
                 object : MediaController.Listener {
                     override fun onDisconnected(controller: MediaController) {
+                        if (activeController === controller) {
+                            activeController = null
+                        }
                         callbacks.onDisconnected()
+                    }
+
+                    override fun onExtrasChanged(
+                        controller: MediaController,
+                        extras: Bundle,
+                    ) {
+                        val (shuffleEnabled, originalIds) =
+                            PlaybackSessionCommands.parseQueueMetadataBundle(extras)
+                        callbacks.onQueueMetadataUpdated(shuffleEnabled, originalIds)
                     }
 
                     override fun onCustomCommand(
@@ -76,10 +103,29 @@ class AndroidMediaControllerConnector
                             else -> super.onCustomCommand(controller, command, args)
                         }
                 }
-            return MediaController
-                .Builder(context, token)
-                .setListener(listener)
-                .buildAsync()
-                .await()
+            val controller =
+                MediaController
+                    .Builder(context, token)
+                    .setListener(listener)
+                    .buildAsync()
+                    .await()
+            activeController = controller
+            val (shuffleEnabled, originalIds) =
+                PlaybackSessionCommands.parseQueueMetadataBundle(controller.sessionExtras)
+            if (shuffleEnabled || originalIds.isNotEmpty()) {
+                callbacks.onQueueMetadataUpdated(shuffleEnabled, originalIds)
+            }
+            return controller
+        }
+
+        override fun sendQueueMetadata(
+            shuffleEnabled: Boolean,
+            originalTrackIds: List<Long>,
+        ) {
+            val controller = activeController ?: return
+            controller.sendCustomCommand(
+                PlaybackSessionCommands.SYNC_QUEUE_METADATA_COMMAND,
+                PlaybackSessionCommands.buildQueueMetadataBundle(shuffleEnabled, originalTrackIds),
+            )
         }
     }

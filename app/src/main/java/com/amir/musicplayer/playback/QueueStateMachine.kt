@@ -122,6 +122,40 @@ class QueueStateMachine(
             )
     }
 
+    /** Applies restored shuffle flag and original unshuffled ordering over [activeTracks]. */
+    fun applyRestoredMetadata(
+        activeTracks: List<Track>,
+        shuffleEnabled: Boolean,
+        originalTrackIds: List<Long>,
+        currentIndex: Int,
+        repeatMode: RepeatMode,
+    ) {
+        val byId = activeTracks.associateBy { it.id }
+        val resolvedOriginal =
+            if (originalTrackIds.isNotEmpty()) {
+                val mapped = originalTrackIds.mapNotNull { id -> byId[id] }
+                val mappedIds = mapped.map { it.id }.toHashSet()
+                val extras = activeTracks.filter { it.id !in mappedIds }
+                (mapped + extras).ifEmpty { activeTracks.toList() }
+            } else {
+                activeTracks.toList()
+            }
+        val safeIndex =
+            if (activeTracks.isEmpty()) {
+                -1
+            } else {
+                currentIndex.coerceIn(0, activeTracks.lastIndex)
+            }
+        state =
+            state.copy(
+                originalOrder = resolvedOriginal,
+                activeQueue = activeTracks.toList(),
+                currentIndex = safeIndex,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+            )
+    }
+
     /** Updates the current index when ExoPlayer transitions between items. */
     fun onPlayerIndexChanged(newIndex: Int) {
         if (state.activeQueue.isEmpty()) {

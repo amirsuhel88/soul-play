@@ -70,6 +70,28 @@ class MediaControllerPlayerController
                     _state.value = _state.value.copy(error = PlaybackError.Generic)
                     _errors.trySend(PlaybackError.Generic)
                 }
+
+                override fun onQueueMetadataUpdated(
+                    shuffleEnabled: Boolean,
+                    originalTrackIds: List<Long>,
+                ) {
+                    val activePlayer = player ?: return
+                    val activeTracks =
+                        buildList(activePlayer.mediaItemCount) {
+                            for (index in 0 until activePlayer.mediaItemCount) {
+                                activePlayer.getMediaItemAt(index).toTrackOrNull()?.let(::add)
+                            }
+                        }
+                    queueMachine.applyRestoredMetadata(
+                        activeTracks = activeTracks,
+                        shuffleEnabled = shuffleEnabled,
+                        originalTrackIds = originalTrackIds,
+                        currentIndex = activePlayer.currentMediaItemIndex,
+                        repeatMode = activePlayer.repeatMode.toAppRepeatMode(),
+                    )
+                    _queue.value = activeTracks
+                    publishAll(activePlayer)
+                }
             }
 
         private val playerListener =
@@ -337,9 +359,18 @@ class MediaControllerPlayerController
             isApplyingQueueMutation = true
             try {
                 block()
+                syncQueueMetadataToService()
             } finally {
                 isApplyingQueueMutation = false
             }
+        }
+
+        private fun syncQueueMetadataToService() {
+            val machineState = queueMachine.state
+            connector.sendQueueMetadata(
+                shuffleEnabled = machineState.shuffleEnabled,
+                originalTrackIds = machineState.originalOrder.map { it.id },
+            )
         }
 
         private fun applyShuffledOrderKeepingCurrentPlaying(

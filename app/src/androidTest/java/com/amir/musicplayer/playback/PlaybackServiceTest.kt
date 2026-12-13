@@ -115,7 +115,9 @@ class PlaybackServiceTest {
             withContext(Dispatchers.Main.immediate) {
                 controllerFuture?.let { future ->
                     if (future.isDone && !future.isCancelled) {
-                        future.get().stop()
+                        val controller = future.get()
+                        controller.stop()
+                        controller.clearMediaItems()
                     }
                     MediaController.releaseFuture(future)
                 }
@@ -138,6 +140,7 @@ class PlaybackServiceTest {
                 if (::corruptFile.isInitialized) {
                     corruptFile.delete()
                 }
+                File(targetContext.filesDir, "datastore/playback_resumption.pb").delete()
             }
         }
     }
