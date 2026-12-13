@@ -2,8 +2,13 @@ package com.amir.musicplayer.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
 import androidx.annotation.OptIn
+import androidx.core.content.getSystemService
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -22,6 +27,8 @@ import com.amir.musicplayer.di.MainDispatcher
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.playback.PlaybackErrorSkipPolicy.ErrorAction
+import com.amir.musicplayer.playback.dsp.AudioEffectsController
+import com.amir.musicplayer.playback.dsp.AudioEffectsSessionBinder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -72,6 +80,12 @@ class PlaybackService : MediaLibraryService() {
     lateinit var appBitmapLoader: AppBitmapLoader
 
     @Inject
+    lateinit var audioEffectsController: AudioEffectsController
+
+    @Inject
+    lateinit var audioEffectsSessionBinder: AudioEffectsSessionBinder
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
@@ -82,6 +96,7 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var serviceScope: CoroutineScope? = null
     private var resumptionTickerJob: Job? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
     private val currentTrackIdFlow = MutableStateFlow<Long?>(null)
     private var activeShuffleEnabled: Boolean = false
@@ -101,13 +116,18 @@ class PlaybackService : MediaLibraryService() {
                 audioOffloadEnabled = true,
             )
         player.addListener(createErrorSkipListener(player = player, scope = scope))
+        audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(player))
+        registerAudioDeviceRouteCallback()
 
         scope.launch {
-            settingsRepository
-                .observeAudioOffloadEnabled()
-                .distinctUntilChanged()
-                .collect { enabled ->
-                    exoPlayerFactory.applyAudioOffloadPreference(player = player, enabled = enabled)
+            combine(
+                settingsRepository.observeAudioOffloadEnabled(),
+                audioEffectsController.state.map { it.isEffectsEnabled },
+            ) { offloadEnabled, effectsEnabled ->
+                offloadEnabled && !effectsEnabled
+            }.distinctUntilChanged()
+                .collect { effectiveOffload ->
+                    exoPlayerFactory.applyAudioOffloadPreference(player = player, enabled = effectiveOffload)
                 }
         }
 
@@ -155,6 +175,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         unregisterForegroundServiceListener()
+        unregisterAudioDeviceRouteCallback()
         resumptionTickerJob?.cancel()
         resumptionTickerJob = null
         session?.player?.let { player ->
@@ -164,6 +185,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+        audioEffectsSessionBinder.release()
         spectrumBridge.clear()
         serviceScope?.cancel()
         serviceScope = null
@@ -188,6 +210,31 @@ class PlaybackService : MediaLibraryService() {
                 }
             },
         )
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun readAudioSessionId(player: ExoPlayer): Int = player.audioSessionId
+
+    private fun registerAudioDeviceRouteCallback() {
+        val audioManager = getSystemService<AudioManager>() ?: return
+        val callback =
+            object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                    audioEffectsSessionBinder.reapplyOnRouteChange()
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                    audioEffectsSessionBinder.reapplyOnRouteChange()
+                }
+            }
+        audioDeviceCallback = callback
+        audioManager.registerAudioDeviceCallback(callback, Handler(mainLooper))
+    }
+
+    private fun unregisterAudioDeviceRouteCallback() {
+        val callback = audioDeviceCallback ?: return
+        audioDeviceCallback = null
+        getSystemService<AudioManager>()?.unregisterAudioDeviceCallback(callback)
     }
 
     @OptIn(UnstableApi::class)
@@ -266,9 +313,15 @@ class PlaybackService : MediaLibraryService() {
                 persistSnapshot(player = player, scope = scope)
             }
 
+            @OptIn(UnstableApi::class)
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioEffectsSessionBinder.attachAudioSession(audioSessionId)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
+                    audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(player))
                 }
                 if (
                     PlaybackServiceLifecyclePolicy.shouldStopOnPlaybackEnded(

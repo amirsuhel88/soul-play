@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+option java_package = "com.amir.musicplayer.data.local.proto";
+option java_multiple_files = true;
+
+message CustomEqPresetProto {
+  string id = 1;
+  string name = 2;
+  repeated int32 band_levels_mb = 3;
+  bool bass_boost_enabled = 4;
+  int32 bass_boost_strength = 5;
+  bool virtualizer_enabled = 6;
+  int32 virtualizer_strength = 7;
+  bool loudness_enabled = 8;
+  int32 loudness_gain_mb = 9;
+}
+
+message AudioEffectsConfigProto {
+  bool initialized = 1;
+  bool is_effects_enabled = 2;
+  bool is_equalizer_enabled = 3;
+  repeated int32 band_levels_mb = 4;
+  bool bass_boost_enabled = 5;
+  int32 bass_boost_strength = 6;
+  bool virtualizer_enabled = 7;
+  int32 virtualizer_strength = 8;
+  bool loudness_enabled = 9;
+  int32 loudness_gain_mb = 10;
+  int32 active_system_preset_index = 11;
+  string active_custom_preset_id = 12;
+  repeated CustomEqPresetProto custom_presets = 13;
+}

@@ -28,7 +28,7 @@ data class PlaylistRoute(
 @Serializable
 data object FavoritesRoute
 
-/** Equalizer destination (placeholder until Phase 6). */
+/** Multi-band equalizer and audio effects destination. */
 @Serializable
 data object EqualizerRoute
 

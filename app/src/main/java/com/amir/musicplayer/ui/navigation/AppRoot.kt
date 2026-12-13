@@ -5,19 +5,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.amir.musicplayer.R
 import com.amir.musicplayer.ui.detail.AlbumDetailRoute
 import com.amir.musicplayer.ui.detail.ArtistDetailRoute
+import com.amir.musicplayer.ui.equalizer.EqualizerRoute
 import com.amir.musicplayer.ui.library.LibraryRoute
 import com.amir.musicplayer.ui.library.LibraryViewModel
 import com.amir.musicplayer.ui.nowplaying.NowPlayingSheet
@@ -110,6 +100,7 @@ fun AppRoot(
         NowPlayingTheme(themeState = themeState) {
             NowPlayingSheet(
                 onOpenSettings = { navController.navigate(SettingsRoute) },
+                onOpenEqualizer = { navController.navigate(EqualizerRoute) },
                 onShowPlaceholderMessage = { msgRes ->
                     scope.launch {
                         snackbarHostState.showSnackbar(message = resources.getString(msgRes))
@@ -162,6 +153,7 @@ private fun AppNavGraph(
             SettingsRoute(
                 bottomContentPadding = bottomContentPadding,
                 onBack = navController::popBackStack,
+                onOpenEqualizer = { navController.navigate(EqualizerRoute) },
             )
         }
         composable<PlaylistRoute> {
@@ -178,49 +170,9 @@ private fun AppNavGraph(
             )
         }
         composable<EqualizerRoute> {
-            PlaceholderFeatureScreen(
-                title = stringResource(R.string.now_playing_equalizer_cd),
-                message = stringResource(R.string.now_playing_equalizer_coming_soon),
+            EqualizerRoute(
+                bottomContentPadding = bottomContentPadding,
                 onBack = navController::popBackStack,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlaceholderFeatureScreen(
-    title: String,
-    message: String,
-    onBack: () -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(text = title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.navigate_back_cd),
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -91,6 +91,7 @@ internal class NowPlayingActions(
     val onReshuffleQueue: () -> Unit,
     val readSpectrumBands: (FloatArray) -> Boolean,
     val onOpenSettings: () -> Unit,
+    val onOpenEqualizer: () -> Unit,
     val onShowPlaceholderMessage: (Int) -> Unit,
 )
 
@@ -103,6 +104,7 @@ fun NowPlayingSheet(
     onOpenSettings: () -> Unit,
     onShowPlaceholderMessage: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenEqualizer: () -> Unit = {},
     openNowPlayingSignal: Int = 0,
     onOpenNowPlayingHandled: () -> Unit = {},
     viewModel: NowPlayingViewModel = hiltViewModel(),
@@ -137,6 +139,7 @@ fun NowPlayingSheet(
                 state = state,
                 viewModel = viewModel,
                 onOpenSettings = onOpenSettings,
+                onOpenEqualizer = onOpenEqualizer,
                 onShowPlaceholderMessage = onShowPlaceholderMessage,
             )
 
@@ -170,6 +173,7 @@ private fun rememberNowPlayingActions(
     state: AnchoredDraggableState<SheetValue>,
     viewModel: NowPlayingViewModel,
     onOpenSettings: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onShowPlaceholderMessage: (Int) -> Unit,
 ): NowPlayingActions {
     val scope = rememberCoroutineScope()
@@ -188,7 +192,14 @@ private fun rememberNowPlayingActions(
         onRemoveQueueItem = viewModel::onRemoveQueueItem,
         onReshuffleQueue = viewModel::onReshuffleQueue,
         readSpectrumBands = viewModel::readSpectrumBands,
-        onOpenSettings = onOpenSettings,
+        onOpenSettings = {
+            scope.launch { animateSheetTo(state, SheetValue.Collapsed) }
+            onOpenSettings()
+        },
+        onOpenEqualizer = {
+            scope.launch { animateSheetTo(state, SheetValue.Collapsed) }
+            onOpenEqualizer()
+        },
         onShowPlaceholderMessage = onShowPlaceholderMessage,
     )
 }
@@ -513,7 +524,7 @@ private fun ExpandedControlsColumn(
             interactive = interactive,
             onToggleFavorite = actions.onToggleFavorite,
             onLyricsClick = { actions.onShowPlaceholderMessage(R.string.now_playing_lyrics_coming_soon) },
-            onEqualizerClick = { actions.onShowPlaceholderMessage(R.string.now_playing_equalizer_coming_soon) },
+            onEqualizerClick = actions.onOpenEqualizer,
         )
     }
 }

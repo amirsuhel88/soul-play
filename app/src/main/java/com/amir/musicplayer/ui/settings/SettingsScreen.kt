@@ -69,6 +69,7 @@ fun SettingsRoute(
     bottomContentPadding: Dp,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenEqualizer: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -80,6 +81,7 @@ fun SettingsRoute(
         onThemeOnlyOnNowPlayingChanged = viewModel::onThemeOnlyOnNowPlayingChanged,
         onForceDarkNowPlayingChanged = viewModel::onForceDarkNowPlayingChanged,
         onAudioOffloadChanged = viewModel::onAudioOffloadChanged,
+        onOpenEqualizer = onOpenEqualizer,
         onMinDurationSelected = viewModel::onMinDurationSecondsSelected,
         onVisualizerEnabledChanged = viewModel::onVisualizerEnabledChanged,
         onRescanLibrary = viewModel::onRescanLibrary,
@@ -104,6 +106,7 @@ fun SettingsScreen(
     onVisualizerEnabledChanged: (Boolean) -> Unit,
     onRescanLibrary: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenEqualizer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var showBatteryHelpDialog by remember { mutableStateOf(false) }
@@ -124,10 +127,7 @@ fun SettingsScreen(
         topBar = { SettingsTopBar(onBack = onBack) },
     ) { innerPadding ->
         LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(bottom = bottomContentPadding + 24.dp),
         ) {
             item(key = "section_theme") {
@@ -143,6 +143,7 @@ fun SettingsScreen(
                     audioOffloadEnabled = uiState.audioOffloadEnabled,
                     notificationsEnabled = notificationsEnabled,
                     onAudioOffloadChanged = onAudioOffloadChanged,
+                    onOpenEqualizer = onOpenEqualizer,
                     onOpenNotifications = { context.openNotificationSettings() },
                     onOpenBatteryHelp = { showBatteryHelpDialog = true },
                 )
@@ -160,9 +161,7 @@ fun SettingsScreen(
                     onVisualizerEnabledChanged = onVisualizerEnabledChanged,
                 )
             }
-            item(key = "section_about") {
-                AboutSettingsSection()
-            }
+            item(key = "section_about") { AboutSettingsSection() }
         }
     }
 }
@@ -231,10 +230,16 @@ private fun PlaybackSettingsSection(
     audioOffloadEnabled: Boolean,
     notificationsEnabled: Boolean,
     onAudioOffloadChanged: (Boolean) -> Unit,
+    onOpenEqualizer: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
 ) {
     SectionHeader(title = stringResource(R.string.settings_section_playback))
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onOpenEqualizer),
+        headlineContent = { Text(text = stringResource(R.string.settings_equalizer_title)) },
+        supportingContent = { Text(text = stringResource(R.string.settings_equalizer_desc)) },
+    )
     SettingsSwitchRow(
         title = stringResource(R.string.settings_audio_offload),
         subtitle = stringResource(R.string.settings_audio_offload_desc),
