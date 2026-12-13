@@ -56,6 +56,8 @@ fun AppRoot(
     libraryViewModel: LibraryViewModel,
     themeState: ThemeUiState,
     modifier: Modifier = Modifier,
+    openNowPlayingSignal: Int = 0,
+    onOpenNowPlayingHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -111,6 +113,8 @@ fun AppRoot(
                         snackbarHostState.showSnackbar(message = resources.getString(msgRes))
                     }
                 },
+                openNowPlayingSignal = openNowPlayingSignal,
+                onOpenNowPlayingHandled = onOpenNowPlayingHandled,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

@@ -14,6 +14,7 @@ object PlaybackSessionCommands {
     const val ACTION_PLAYBACK_FAILED = "com.amir.musicplayer.action.PLAYBACK_FAILED"
     const val ACTION_TOGGLE_FAVORITE = "com.amir.musicplayer.action.TOGGLE_FAVORITE"
     const val EXTRA_TRACK_ID = "com.amir.musicplayer.extra.TRACK_ID"
+    const val EXTRA_OPEN_NOW_PLAYING = "com.amir.musicplayer.extra.OPEN_NOW_PLAYING"
 
     val TOGGLE_FAVORITE_COMMAND: SessionCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
 

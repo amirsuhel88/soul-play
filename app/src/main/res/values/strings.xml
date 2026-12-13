@@ -72,6 +72,7 @@
     <string name="playback_seek_cd">Track position</string>
     <string name="playback_favorite_add">Add to favorites</string>
     <string name="playback_favorite_remove">Remove from favorites</string>
+    <string name="notification_channel_playback">Music playback</string>
     <string name="playback_error_skipped_unplayable">Skipped an unplayable track</string>
     <string name="playback_error_generic">Unable to play selected audio files.</string>
     <string name="playback_foreground_service_restricted">Background playback was blocked by the system. Check battery settings if music stops.</string>

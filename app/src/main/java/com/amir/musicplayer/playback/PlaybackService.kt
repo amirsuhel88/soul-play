@@ -10,10 +10,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import com.amir.musicplayer.MainActivity
+import com.amir.musicplayer.R
 import com.amir.musicplayer.di.MainApplicationScope
 import com.amir.musicplayer.di.MainDispatcher
 import com.amir.musicplayer.domain.repository.LibraryRepository
@@ -35,6 +37,8 @@ import timber.log.Timber
 import javax.inject.Inject
 
 private const val RESUMPTION_SAVE_INTERVAL_MS = 5_000L
+private const val NOTIFICATION_CHANNEL_PLAYBACK = "soul_play_playback"
+private const val NOTIFICATION_ID_PLAYBACK = 1001
 
 /**
  * Foreground [MediaSessionService] that owns [ExoPlayer] and the system [MediaSession].
@@ -81,6 +85,7 @@ class PlaybackService : MediaSessionService() {
         val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
         serviceScope = scope
         registerForegroundServiceListener(scope)
+        configureNotificationProvider()
 
         val player =
             exoPlayerFactory.create(
@@ -180,10 +185,27 @@ class PlaybackService : MediaSessionService() {
         clearListener()
     }
 
+    @OptIn(UnstableApi::class)
+    private fun configureNotificationProvider() {
+        // DefaultMediaNotificationProvider is marked @UnstableApi in Media3 1.10.x; isolate here.
+        val provider =
+            DefaultMediaNotificationProvider
+                .Builder(this)
+                .setChannelId(NOTIFICATION_CHANNEL_PLAYBACK)
+                .setChannelName(R.string.notification_channel_playback)
+                .setNotificationId(NOTIFICATION_ID_PLAYBACK)
+                .build()
+                .apply {
+                    setSmallIcon(R.drawable.ic_stat_music)
+                }
+        setMediaNotificationProvider(provider)
+    }
+
     private fun mainActivityPendingIntent(): PendingIntent {
         val intent =
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(PlaybackSessionCommands.EXTRA_OPEN_NOW_PLAYING, true)
             }
         return PendingIntent.getActivity(
             this,

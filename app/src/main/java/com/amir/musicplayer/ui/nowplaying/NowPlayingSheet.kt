@@ -100,6 +100,8 @@ fun NowPlayingSheet(
     onOpenSettings: () -> Unit,
     onShowPlaceholderMessage: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    openNowPlayingSignal: Int = 0,
+    onOpenNowPlayingHandled: () -> Unit = {},
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -127,26 +129,23 @@ fun NowPlayingSheet(
                 (1f - offset / collapsedOffset).coerceIn(0f, 1f)
             }
         }
-        val scope = rememberCoroutineScope()
         val actions =
-            NowPlayingActions(
-                onExpand = { scope.launch { animateSheetTo(state, SheetValue.Expanded) } },
-                onCollapse = { scope.launch { animateSheetTo(state, SheetValue.Collapsed) } },
-                onPlayPause = viewModel::onPlayPause,
-                onNext = viewModel::onNext,
-                onPrevious = viewModel::onPrevious,
-                onSeekFinished = viewModel::onSeekFinished,
-                onToggleFavorite = viewModel::onToggleFavorite,
-                onToggleShuffle = viewModel::onToggleShuffle,
-                onCycleRepeatMode = viewModel::onCycleRepeatMode,
-                onSelectQueueTrack = viewModel::onSelectQueueTrack,
-                readSpectrumBands = viewModel::readSpectrumBands,
+            rememberNowPlayingActions(
+                state = state,
+                viewModel = viewModel,
                 onOpenSettings = onOpenSettings,
                 onShowPlaceholderMessage = onShowPlaceholderMessage,
             )
 
         BackHandler(enabled = state.currentValue == SheetValue.Expanded, onBack = actions.onCollapse)
         SheetStatusBarAppearance(fractionProvider = { fraction })
+
+        LaunchedEffect(openNowPlayingSignal) {
+            if (openNowPlayingSignal > 0) {
+                animateSheetTo(state, SheetValue.Expanded)
+                onOpenNowPlayingHandled()
+            }
+        }
 
         NowPlayingSheetSurface(
             state = state,
@@ -161,6 +160,31 @@ fun NowPlayingSheet(
             actions = actions,
         )
     }
+}
+
+@Composable
+private fun rememberNowPlayingActions(
+    state: AnchoredDraggableState<SheetValue>,
+    viewModel: NowPlayingViewModel,
+    onOpenSettings: () -> Unit,
+    onShowPlaceholderMessage: (Int) -> Unit,
+): NowPlayingActions {
+    val scope = rememberCoroutineScope()
+    return NowPlayingActions(
+        onExpand = { scope.launch { animateSheetTo(state, SheetValue.Expanded) } },
+        onCollapse = { scope.launch { animateSheetTo(state, SheetValue.Collapsed) } },
+        onPlayPause = viewModel::onPlayPause,
+        onNext = viewModel::onNext,
+        onPrevious = viewModel::onPrevious,
+        onSeekFinished = viewModel::onSeekFinished,
+        onToggleFavorite = viewModel::onToggleFavorite,
+        onToggleShuffle = viewModel::onToggleShuffle,
+        onCycleRepeatMode = viewModel::onCycleRepeatMode,
+        onSelectQueueTrack = viewModel::onSelectQueueTrack,
+        readSpectrumBands = viewModel::readSpectrumBands,
+        onOpenSettings = onOpenSettings,
+        onShowPlaceholderMessage = onShowPlaceholderMessage,
+    )
 }
 
 @Composable
