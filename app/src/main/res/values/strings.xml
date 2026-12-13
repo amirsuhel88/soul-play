@@ -145,6 +145,17 @@
     <string name="equalizer_bands_title">%1$d-band equalizer</string>
     <string name="equalizer_range_label">%1$s to %2$s</string>
     <string name="equalizer_band_slider_cd">%1$s band gain</string>
+    <string name="equalizer_bands_toggle_cd">Toggle equalizer bands</string>
+    <string name="equalizer_effects_section_title">Audio effects</string>
+    <string name="equalizer_bass_boost_title">Bass boost</string>
+    <string name="equalizer_bass_boost_desc">Low-frequency enhancement</string>
+    <string name="equalizer_virtualizer_title">Virtualizer</string>
+    <string name="equalizer_virtualizer_desc">Spatial 3D soundstage</string>
+    <string name="equalizer_loudness_title">Loudness enhancer</string>
+    <string name="equalizer_loudness_desc">Dynamic gain boost</string>
+    <string name="equalizer_effect_unsupported">Not supported on current audio output</string>
+    <string name="equalizer_effect_slider_cd">%1$s level</string>
+    <string name="equalizer_effect_toggle_cd">Toggle %1$s</string>
     <string name="settings_equalizer_title">Equalizer &amp; audio effects</string>
     <string name="settings_equalizer_desc">Tune multi-band EQ, bass boost, spatializer, and presets</string>
 

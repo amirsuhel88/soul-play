@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
+import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
 import kotlin.math.roundToInt
 
@@ -67,6 +70,23 @@ private const val CURVE_FILL_ALPHA = 0.2f
 private const val CURVE_GUIDE_ALPHA = 0.25f
 private const val VERTICAL_ROTATION_DEG = -90f
 private const val HALF_DIVISOR = 2f
+
+/**
+ * Grouped callbacks for the Equalizer and DSP audio effects controls.
+ */
+@Immutable
+data class EqualizerCallbacks(
+    val onEffectsEnabledChanged: (Boolean) -> Unit = {},
+    val onEqualizerEnabledChanged: (Boolean) -> Unit = {},
+    val onBandLevelChanged: (Int, Int) -> Unit = { _, _ -> },
+    val onBassBoostEnabledChanged: (Boolean) -> Unit = {},
+    val onBassBoostStrengthChanged: (Int) -> Unit = {},
+    val onVirtualizerEnabledChanged: (Boolean) -> Unit = {},
+    val onVirtualizerStrengthChanged: (Int) -> Unit = {},
+    val onLoudnessEnabledChanged: (Boolean) -> Unit = {},
+    val onLoudnessGainChanged: (Int) -> Unit = {},
+    val onResetFlat: () -> Unit = {},
+)
 
 /** Stateful route for the multi-band Equalizer screen. */
 @Composable
@@ -81,15 +101,25 @@ fun EqualizerRoute(
         uiState = uiState,
         bottomContentPadding = bottomContentPadding,
         onBack = onBack,
-        onEffectsEnabledChanged = viewModel::onEffectsEnabledChanged,
-        onBandLevelChanged = viewModel::onBandLevelChanged,
-        onResetFlat = viewModel::onResetFlat,
+        callbacks =
+            EqualizerCallbacks(
+                onEffectsEnabledChanged = viewModel::onEffectsEnabledChanged,
+                onEqualizerEnabledChanged = viewModel::onEqualizerEnabledChanged,
+                onBandLevelChanged = viewModel::onBandLevelChanged,
+                onBassBoostEnabledChanged = viewModel::onBassBoostEnabledChanged,
+                onBassBoostStrengthChanged = viewModel::onBassBoostStrengthChanged,
+                onVirtualizerEnabledChanged = viewModel::onVirtualizerEnabledChanged,
+                onVirtualizerStrengthChanged = viewModel::onVirtualizerStrengthChanged,
+                onLoudnessEnabledChanged = viewModel::onLoudnessEnabledChanged,
+                onLoudnessGainChanged = viewModel::onLoudnessGainChanged,
+                onResetFlat = viewModel::onResetFlat,
+            ),
         modifier = modifier,
     )
 }
 
 /**
- * Interactive multi-band Equalizer screen with real-time dB gain controls clamped to DSP bounds.
+ * Interactive multi-band Equalizer screen with real-time dB gain controls and auxiliary DSP effects.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,9 +127,7 @@ fun EqualizerScreen(
     uiState: EqualizerUiState,
     bottomContentPadding: Dp,
     onBack: () -> Unit,
-    onEffectsEnabledChanged: (Boolean) -> Unit,
-    onBandLevelChanged: (Int, Int) -> Unit,
-    onResetFlat: () -> Unit,
+    callbacks: EqualizerCallbacks,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -107,15 +135,13 @@ fun EqualizerScreen(
         topBar = {
             EqualizerTopBar(
                 onBack = onBack,
-                onResetFlat = onResetFlat,
+                onResetFlat = callbacks.onResetFlat,
             )
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+        EqualizerLazyContent(
+            uiState = uiState,
+            callbacks = callbacks,
             contentPadding =
                 PaddingValues(
                     start = 16.dp,
@@ -123,20 +149,44 @@ fun EqualizerScreen(
                     top = 8.dp,
                     bottom = bottomContentPadding + 24.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "eq_master_toggle") {
-                EqualizerMasterCard(
-                    uiState = uiState,
-                    onEffectsEnabledChanged = onEffectsEnabledChanged,
-                )
-            }
-            item(key = "eq_bands_card") {
-                EqualizerBandsCard(
-                    uiState = uiState,
-                    onBandLevelChanged = onBandLevelChanged,
-                )
-            }
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+        )
+    }
+}
+
+@Composable
+private fun EqualizerLazyContent(
+    uiState: EqualizerUiState,
+    callbacks: EqualizerCallbacks,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "eq_master_toggle") {
+            EqualizerMasterCard(
+                uiState = uiState,
+                onEffectsEnabledChanged = callbacks.onEffectsEnabledChanged,
+            )
+        }
+        item(key = "eq_bands_card") {
+            EqualizerBandsCard(
+                uiState = uiState,
+                onEqualizerEnabledChanged = callbacks.onEqualizerEnabledChanged,
+                onBandLevelChanged = callbacks.onBandLevelChanged,
+            )
+        }
+        item(key = "eq_effects_pipeline") {
+            AudioEffectsPipelineCard(
+                uiState = uiState,
+                callbacks = callbacks,
+            )
         }
     }
 }
@@ -220,20 +270,16 @@ private fun EqualizerMasterCard(
 @Composable
 private fun EqualizerBandsCard(
     uiState: EqualizerUiState,
+    onEqualizerEnabledChanged: (Boolean) -> Unit,
     onBandLevelChanged: (Int, Int) -> Unit,
 ) {
-    val controlsEnabled = uiState.isEffectsEnabled && uiState.isEqualizerSupported
+    val controlsEnabled = uiState.isEffectsEnabled && uiState.isEqualizerEnabled && uiState.isEqualizerSupported
+    val bandsToggleCd = stringResource(R.string.equalizer_bands_toggle_cd)
     Card(
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -241,32 +287,36 @@ private fun EqualizerBandsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.equalizer_bands_title, uiState.bands.size),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.equalizer_range_label,
-                            formatDecibels(uiState.minBandLevelMb),
-                            formatDecibels(uiState.maxBandLevelMb),
-                        ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.equalizer_bands_title, uiState.bands.size),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.equalizer_range_label,
+                                formatDecibels(uiState.minBandLevelMb),
+                                formatDecibels(uiState.maxBandLevelMb),
+                            ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = uiState.isEqualizerEnabled,
+                    onCheckedChange = onEqualizerEnabledChanged,
+                    enabled = uiState.isEffectsEnabled && uiState.isEqualizerSupported,
+                    modifier = Modifier.semantics { contentDescription = bandsToggleCd },
                 )
             }
-
             if (uiState.bands.isNotEmpty()) {
                 EqualizerResponseCurve(
                     bands = uiState.bands,
                     minBandLevelMb = uiState.minBandLevelMb,
                     maxBandLevelMb = uiState.maxBandLevelMb,
                     enabled = controlsEnabled,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(RESPONSE_CURVE_HEIGHT),
+                    modifier = Modifier.fillMaxWidth().height(RESPONSE_CURVE_HEIGHT),
                 )
                 EqualizerSlidersRow(
                     bands = uiState.bands,
@@ -277,6 +327,123 @@ private fun EqualizerBandsCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AudioEffectsPipelineCard(
+    uiState: EqualizerUiState,
+    callbacks: EqualizerCallbacks,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.equalizer_effects_section_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            AudioEffectControlRow(
+                title = stringResource(R.string.equalizer_bass_boost_title),
+                subtitle = stringResource(R.string.equalizer_bass_boost_desc),
+                valueText = uiState.bassBoostPercentLabel,
+                checked = uiState.bassBoostEnabled,
+                supported = uiState.bassBoostSupported,
+                masterEnabled = uiState.isEffectsEnabled,
+                value = uiState.bassBoostStrength.toFloat(),
+                valueRange = 0f..MAX_EFFECT_STRENGTH.toFloat(),
+                onCheckedChange = callbacks.onBassBoostEnabledChanged,
+                onValueChange = { callbacks.onBassBoostStrengthChanged(it.roundToInt()) },
+            )
+            HorizontalDivider()
+            AudioEffectControlRow(
+                title = stringResource(R.string.equalizer_virtualizer_title),
+                subtitle = stringResource(R.string.equalizer_virtualizer_desc),
+                valueText = uiState.virtualizerPercentLabel,
+                checked = uiState.virtualizerEnabled,
+                supported = uiState.virtualizerSupported,
+                masterEnabled = uiState.isEffectsEnabled,
+                value = uiState.virtualizerStrength.toFloat(),
+                valueRange = 0f..MAX_EFFECT_STRENGTH.toFloat(),
+                onCheckedChange = callbacks.onVirtualizerEnabledChanged,
+                onValueChange = { callbacks.onVirtualizerStrengthChanged(it.roundToInt()) },
+            )
+            HorizontalDivider()
+            AudioEffectControlRow(
+                title = stringResource(R.string.equalizer_loudness_title),
+                subtitle = stringResource(R.string.equalizer_loudness_desc),
+                valueText = uiState.loudnessDbLabel,
+                checked = uiState.loudnessEnabled,
+                supported = uiState.loudnessSupported,
+                masterEnabled = uiState.isEffectsEnabled,
+                value = uiState.loudnessGainMb.toFloat(),
+                valueRange = 0f..uiState.maxLoudnessGainMb.toFloat(),
+                onCheckedChange = callbacks.onLoudnessEnabledChanged,
+                onValueChange = { callbacks.onLoudnessGainChanged(it.roundToInt()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioEffectControlRow(
+    title: String,
+    subtitle: String,
+    valueText: String,
+    checked: Boolean,
+    supported: Boolean,
+    masterEnabled: Boolean,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onCheckedChange: (Boolean) -> Unit,
+    onValueChange: (Float) -> Unit,
+) {
+    val toggleCd = stringResource(R.string.equalizer_effect_toggle_cd, title)
+    val sliderCd = stringResource(R.string.equalizer_effect_slider_cd, title)
+    val effectiveSubtitle =
+        if (supported) subtitle else stringResource(R.string.equalizer_effect_unsupported)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = effectiveSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = masterEnabled && supported,
+                modifier = Modifier.semantics { contentDescription = toggleCd },
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            enabled = masterEnabled && supported && checked,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = sliderCd
+                        stateDescription = valueText
+                    },
+        )
     }
 }
 
@@ -521,9 +688,7 @@ private fun EqualizerScreenPreview() {
                 ),
             bottomContentPadding = 0.dp,
             onBack = {},
-            onEffectsEnabledChanged = {},
-            onBandLevelChanged = { _, _ -> },
-            onResetFlat = {},
+            callbacks = EqualizerCallbacks(),
         )
     }
 }

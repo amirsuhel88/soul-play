@@ -2,10 +2,12 @@ package com.amir.musicplayer.playback.dsp
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import com.amir.musicplayer.domain.model.AudioEffectsCapabilities
 import com.amir.musicplayer.domain.model.DEFAULT_BAND_FREQUENCIES_HZ
 import com.amir.musicplayer.domain.model.DEFAULT_MAX_BAND_LEVEL_MB
 import com.amir.musicplayer.domain.model.DEFAULT_MIN_BAND_LEVEL_MB
+import com.amir.musicplayer.domain.model.MAX_LOUDNESS_GAIN_MB
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,7 @@ internal class AndroidAudioEffectsBackend(
     private var equalizer: Equalizer? = createEqualizer(audioSessionId)
     private var bassBoost: BassBoost? = createBassBoost(audioSessionId)
     private var virtualizer: android.media.audiofx.Virtualizer? = createVirtualizer(audioSessionId)
+    private var loudnessEnhancer: LoudnessEnhancer? = createLoudnessEnhancer(audioSessionId)
 
     override val capabilities: AudioEffectsCapabilities = readCapabilities()
 
@@ -96,6 +99,20 @@ internal class AndroidAudioEffectsBackend(
         }
     }
 
+    override fun setLoudnessEnhancerEnabled(enabled: Boolean) {
+        runDspCall("setLoudnessEnhancerEnabled") {
+            loudnessEnhancer?.enabled = enabled
+        }
+    }
+
+    override fun setLoudnessGainMb(gainMb: Int) {
+        val enhancer = loudnessEnhancer ?: return
+        val clamped = gainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
+        runDspCall("setLoudnessGainMb") {
+            enhancer.setTargetGain(clamped)
+        }
+    }
+
     override fun release() {
         runDspCall("releaseEqualizer") { equalizer?.release() }
         equalizer = null
@@ -103,6 +120,8 @@ internal class AndroidAudioEffectsBackend(
         bassBoost = null
         runDspCall("releaseVirtualizer") { virtualizer?.release() }
         virtualizer = null
+        runDspCall("releaseLoudnessEnhancer") { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
     }
 
     private fun readCapabilities(): AudioEffectsCapabilities {
@@ -110,8 +129,9 @@ internal class AndroidAudioEffectsBackend(
         if (eq == null) {
             return AudioEffectsCapabilities(
                 equalizerSupported = false,
-                bassBoostSupported = bassBoost != null,
-                virtualizerSupported = virtualizer != null,
+                bassBoostSupported = bassBoost?.strengthSupported == true,
+                virtualizerSupported = virtualizer?.strengthSupported == true,
+                loudnessEnhancerSupported = loudnessEnhancer != null,
             )
         }
         return runDspCall("readCapabilities") {
@@ -138,11 +158,13 @@ internal class AndroidAudioEffectsBackend(
                 equalizerSupported = true,
                 bassBoostSupported = bassBoost?.strengthSupported == true,
                 virtualizerSupported = virtualizer?.strengthSupported == true,
+                loudnessEnhancerSupported = loudnessEnhancer != null,
             )
         } ?: AudioEffectsCapabilities(
             equalizerSupported = false,
             bassBoostSupported = bassBoost?.strengthSupported == true,
             virtualizerSupported = virtualizer?.strengthSupported == true,
+            loudnessEnhancerSupported = loudnessEnhancer != null,
         )
     }
 
@@ -159,6 +181,11 @@ internal class AndroidAudioEffectsBackend(
     private fun createVirtualizer(sessionId: Int): android.media.audiofx.Virtualizer? =
         runDspCreation("Virtualizer", sessionId) {
             android.media.audiofx.Virtualizer(0, sessionId)
+        }
+
+    private fun createLoudnessEnhancer(sessionId: Int): LoudnessEnhancer? =
+        runDspCreation("LoudnessEnhancer", sessionId) {
+            LoudnessEnhancer(sessionId)
         }
 
     private inline fun <T> runDspCreation(

@@ -3,6 +3,7 @@ package com.amir.musicplayer.playback.dsp
 import com.amir.musicplayer.domain.model.AudioEffectsCapabilities
 import com.amir.musicplayer.domain.model.AudioEffectsState
 import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
+import com.amir.musicplayer.domain.model.MAX_LOUDNESS_GAIN_MB
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +80,14 @@ class ServiceAudioEffectsController
                 val updated = _state.value.copy(isEffectsEnabled = enabled)
                 _state.value = updated
                 backend?.let { applyAllToBackend(it, updated) }
+            }
+        }
+
+        override fun setEqualizerEnabled(enabled: Boolean) {
+            synchronized(lock) {
+                val updated = _state.value.copy(isEqualizerEnabled = enabled)
+                _state.value = updated
+                backend?.setEqualizerEnabled(updated.isEffectsEnabled && enabled)
             }
         }
 
@@ -159,6 +168,23 @@ class ServiceAudioEffectsController
             }
         }
 
+        override fun setLoudnessEnhancerEnabled(enabled: Boolean) {
+            synchronized(lock) {
+                val updated = _state.value.copy(loudnessEnhancerEnabled = enabled)
+                _state.value = updated
+                backend?.setLoudnessEnhancerEnabled(updated.isEffectsEnabled && enabled)
+            }
+        }
+
+        override fun setLoudnessGainMb(gainMb: Int) {
+            synchronized(lock) {
+                val clamped = gainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
+                val updated = _state.value.copy(loudnessGainMb = clamped)
+                _state.value = updated
+                backend?.setLoudnessGainMb(clamped)
+            }
+        }
+
         override fun selectSystemPreset(presetIndex: Int) {
             synchronized(lock) {
                 val current = _state.value
@@ -193,7 +219,7 @@ class ServiceAudioEffectsController
             target: AudioEffectsBackend,
             snapshot: AudioEffectsState,
         ) {
-            target.setEqualizerEnabled(snapshot.isEffectsEnabled)
+            target.setEqualizerEnabled(snapshot.isEffectsEnabled && snapshot.isEqualizerEnabled)
             snapshot.bandLevelsMb.forEachIndexed { index, level ->
                 target.setBandLevel(index, level)
             }
@@ -201,6 +227,8 @@ class ServiceAudioEffectsController
             target.setBassBoostStrength(snapshot.bassBoostStrength)
             target.setVirtualizerEnabled(snapshot.isEffectsEnabled && snapshot.virtualizerEnabled)
             target.setVirtualizerStrength(snapshot.virtualizerStrength)
+            target.setLoudnessEnhancerEnabled(snapshot.isEffectsEnabled && snapshot.loudnessEnhancerEnabled)
+            target.setLoudnessGainMb(snapshot.loudnessGainMb)
         }
 
         private fun reconcileBandLevels(

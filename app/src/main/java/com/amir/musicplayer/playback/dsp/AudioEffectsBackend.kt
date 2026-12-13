@@ -36,6 +36,12 @@ interface AudioEffectsBackend {
     /** Sets virtualizer strength (`0..1000`). */
     fun setVirtualizerStrength(strength: Int)
 
+    /** Enables or disables the loudness enhancer node. */
+    fun setLoudnessEnhancerEnabled(enabled: Boolean)
+
+    /** Sets loudness enhancer target gain in millibels (`0..3000`). */
+    fun setLoudnessGainMb(gainMb: Int)
+
     /** Releases all native DSP nodes held by this session. */
     fun release()
 }

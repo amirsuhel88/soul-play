@@ -3,6 +3,8 @@ package com.amir.musicplayer.ui.equalizer
 import androidx.compose.runtime.Immutable
 import com.amir.musicplayer.domain.model.DEFAULT_MAX_BAND_LEVEL_MB
 import com.amir.musicplayer.domain.model.DEFAULT_MIN_BAND_LEVEL_MB
+import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
+import com.amir.musicplayer.domain.model.MAX_LOUDNESS_GAIN_MB
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -10,6 +12,7 @@ import kotlin.math.roundToInt
 private const val MILLIBELS_PER_DB = 100f
 private const val HZ_PER_KHZ = 1_000
 private const val TENTHS_PER_DB = 10
+private const val PERCENT_MAX = 100
 
 /**
  * UI representation of a single equalizer frequency band.
@@ -29,12 +32,33 @@ data class EqualizerBandUi(
 @Immutable
 data class EqualizerUiState(
     val isEffectsEnabled: Boolean = false,
+    val isEqualizerEnabled: Boolean = true,
     val isSessionAttached: Boolean = false,
     val isEqualizerSupported: Boolean = true,
     val minBandLevelMb: Int = DEFAULT_MIN_BAND_LEVEL_MB,
     val maxBandLevelMb: Int = DEFAULT_MAX_BAND_LEVEL_MB,
     val bands: List<EqualizerBandUi> = emptyList(),
+    val bassBoostSupported: Boolean = true,
+    val bassBoostEnabled: Boolean = false,
+    val bassBoostStrength: Int = 0,
+    val bassBoostPercentLabel: String = "0%",
+    val virtualizerSupported: Boolean = true,
+    val virtualizerEnabled: Boolean = false,
+    val virtualizerStrength: Int = 0,
+    val virtualizerPercentLabel: String = "0%",
+    val loudnessSupported: Boolean = true,
+    val loudnessEnabled: Boolean = false,
+    val loudnessGainMb: Int = 0,
+    val maxLoudnessGainMb: Int = MAX_LOUDNESS_GAIN_MB,
+    val loudnessDbLabel: String = "0.0 dB",
 )
+
+/** Formats a `0..1000` audio effect strength as a percentage (`"50%"`). */
+internal fun formatStrengthPercent(strength: Int): String {
+    val clamped = strength.coerceIn(0, MAX_EFFECT_STRENGTH)
+    val percent = ((clamped * PERCENT_MAX) / MAX_EFFECT_STRENGTH.toFloat()).roundToInt()
+    return "$percent%"
+}
 
 /** Formats a center frequency in Hz as `"60 Hz"` or `"3.6 kHz"`. */
 internal fun formatFrequencyLabel(frequencyHz: Int): String =

@@ -45,6 +45,30 @@ class EqualizerViewModelTest {
                 viewModel.onResetFlat()
                 val reset = awaitItem()
                 assertTrue(reset.bands.all { it.levelMb == 0 })
+
+                viewModel.onEqualizerEnabledChanged(false)
+                assertEquals(false, awaitItem().isEqualizerEnabled)
+
+                viewModel.onBassBoostEnabledChanged(true)
+                assertTrue(awaitItem().bassBoostEnabled)
+                viewModel.onBassBoostStrengthChanged(500)
+                val bass = awaitItem()
+                assertEquals(500, bass.bassBoostStrength)
+                assertEquals("50%", bass.bassBoostPercentLabel)
+
+                viewModel.onVirtualizerEnabledChanged(true)
+                assertTrue(awaitItem().virtualizerEnabled)
+                viewModel.onVirtualizerStrengthChanged(750)
+                val virt = awaitItem()
+                assertEquals(750, virt.virtualizerStrength)
+                assertEquals("75%", virt.virtualizerPercentLabel)
+
+                viewModel.onLoudnessEnabledChanged(true)
+                assertTrue(awaitItem().loudnessEnabled)
+                viewModel.onLoudnessGainChanged(1_200)
+                val loud = awaitItem()
+                assertEquals(1_200, loud.loudnessGainMb)
+                assertEquals("+12.0 dB", loud.loudnessDbLabel)
             }
         }
 }

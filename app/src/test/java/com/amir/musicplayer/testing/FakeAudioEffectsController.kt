@@ -3,6 +3,7 @@ package com.amir.musicplayer.testing
 import com.amir.musicplayer.domain.model.AudioEffectsCapabilities
 import com.amir.musicplayer.domain.model.AudioEffectsState
 import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
+import com.amir.musicplayer.domain.model.MAX_LOUDNESS_GAIN_MB
 import com.amir.musicplayer.playback.dsp.AudioEffectsController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ class FakeAudioEffectsController(
                     equalizerSupported = true,
                     bassBoostSupported = true,
                     virtualizerSupported = true,
+                    loudnessEnhancerSupported = true,
                 ),
         ),
 ) : AudioEffectsController {
@@ -41,6 +43,10 @@ class FakeAudioEffectsController(
 
     override fun setEffectsEnabled(enabled: Boolean) {
         mutableState.value = mutableState.value.copy(isEffectsEnabled = enabled)
+    }
+
+    override fun setEqualizerEnabled(enabled: Boolean) {
+        mutableState.value = mutableState.value.copy(isEqualizerEnabled = enabled)
     }
 
     override fun setBandLevel(
@@ -77,6 +83,14 @@ class FakeAudioEffectsController(
 
     override fun setVirtualizerStrength(strength: Int) {
         mutableState.value = mutableState.value.copy(virtualizerStrength = strength.coerceIn(0, MAX_EFFECT_STRENGTH))
+    }
+
+    override fun setLoudnessEnhancerEnabled(enabled: Boolean) {
+        mutableState.value = mutableState.value.copy(loudnessEnhancerEnabled = enabled)
+    }
+
+    override fun setLoudnessGainMb(gainMb: Int) {
+        mutableState.value = mutableState.value.copy(loudnessGainMb = gainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB))
     }
 
     override fun selectSystemPreset(presetIndex: Int) {

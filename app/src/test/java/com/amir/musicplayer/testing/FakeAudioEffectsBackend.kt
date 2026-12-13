@@ -15,6 +15,7 @@ class FakeAudioEffectsBackendFactory(
             equalizerSupported = true,
             bassBoostSupported = true,
             virtualizerSupported = true,
+            loudnessEnhancerSupported = true,
         )
     },
 ) : AudioEffectsBackendFactory {
@@ -41,6 +42,10 @@ class FakeAudioEffectsBackend(
     var virtualizerEnabled: Boolean = false
         private set
     var virtualizerStrength: Int = 0
+        private set
+    var loudnessEnabled: Boolean = false
+        private set
+    var loudnessGainMb: Int = 0
         private set
     var released: Boolean = false
         private set
@@ -87,6 +92,14 @@ class FakeAudioEffectsBackend(
 
     override fun setVirtualizerStrength(strength: Int) {
         virtualizerStrength = strength
+    }
+
+    override fun setLoudnessEnhancerEnabled(enabled: Boolean) {
+        loudnessEnabled = enabled
+    }
+
+    override fun setLoudnessGainMb(gainMb: Int) {
+        loudnessGainMb = gainMb
     }
 
     override fun release() {

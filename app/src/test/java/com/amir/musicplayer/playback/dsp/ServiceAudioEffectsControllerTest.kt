@@ -130,4 +130,36 @@ class ServiceAudioEffectsControllerTest {
         assertNull(controller.state.value.activeSystemPresetIndex)
         assertEquals(100, controller.state.value.bandLevelsMb[0])
     }
+
+    @Test
+    fun `loudness enhancer and independent bypass switches toggle DSP nodes accurately`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(25)
+        controller.setEffectsEnabled(true)
+        controller.setEqualizerEnabled(false)
+        controller.setBassBoostEnabled(true)
+        controller.setBassBoostStrength(800)
+        controller.setVirtualizerEnabled(true)
+        controller.setVirtualizerStrength(600)
+        controller.setLoudnessEnhancerEnabled(true)
+        controller.setLoudnessGainMb(5_000)
+
+        val backend = factory.createdSessions.single()
+        assertFalse(backend.equalizerEnabled)
+        assertTrue(backend.bassBoostEnabled)
+        assertEquals(800, backend.bassBoostStrength)
+        assertTrue(backend.virtualizerEnabled)
+        assertEquals(600, backend.virtualizerStrength)
+        assertTrue(backend.loudnessEnabled)
+        assertEquals(3_000, backend.loudnessGainMb)
+
+        // Master bypass disables all active nodes without losing saved parameter values.
+        controller.setEffectsEnabled(false)
+        assertFalse(backend.equalizerEnabled)
+        assertFalse(backend.bassBoostEnabled)
+        assertFalse(backend.virtualizerEnabled)
+        assertFalse(backend.loudnessEnabled)
+        assertEquals(3_000, controller.state.value.loudnessGainMb)
+    }
 }

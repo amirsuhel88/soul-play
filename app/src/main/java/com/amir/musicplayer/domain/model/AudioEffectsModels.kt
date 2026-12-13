@@ -11,6 +11,9 @@ const val DEFAULT_MAX_BAND_LEVEL_MB = 1_500
 /** Maximum strength value in millibels supported by Android BassBoost and Virtualizer. */
 const val MAX_EFFECT_STRENGTH = 1_000
 
+/** Maximum target gain in millibels (+30 dB) exposed for Android LoudnessEnhancer. */
+const val MAX_LOUDNESS_GAIN_MB = 3_000
+
 /** Fallback 5-band center frequencies in Hz shown before an audio session reports hardware bands. */
 val DEFAULT_BAND_FREQUENCIES_HZ: List<Int> = listOf(60, 230, 910, 3_600, 14_000)
 
@@ -27,6 +30,7 @@ data class AudioEffectsCapabilities(
     val equalizerSupported: Boolean = false,
     val bassBoostSupported: Boolean = false,
     val virtualizerSupported: Boolean = false,
+    val loudnessEnhancerSupported: Boolean = false,
 )
 
 /**
@@ -37,11 +41,14 @@ data class AudioEffectsState(
     val audioSessionId: Int = 0,
     val isAttached: Boolean = false,
     val isEffectsEnabled: Boolean = false,
+    val isEqualizerEnabled: Boolean = true,
     val bandLevelsMb: List<Int> = List(DEFAULT_BAND_FREQUENCIES_HZ.size) { 0 },
     val bassBoostEnabled: Boolean = false,
     val bassBoostStrength: Int = 0,
     val virtualizerEnabled: Boolean = false,
     val virtualizerStrength: Int = 0,
+    val loudnessEnhancerEnabled: Boolean = false,
+    val loudnessGainMb: Int = 0,
     val activeSystemPresetIndex: Int? = null,
     val capabilities: AudioEffectsCapabilities = AudioEffectsCapabilities(),
 )
