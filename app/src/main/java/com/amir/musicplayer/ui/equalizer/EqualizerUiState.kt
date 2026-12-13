@@ -27,10 +27,24 @@ data class EqualizerBandUi(
 )
 
 /**
+ * UI representation of a selectable equalizer preset (hardware-provided or user-defined).
+ */
+@Immutable
+data class EqPresetChipUi(
+    val key: String,
+    val label: String,
+    val selected: Boolean,
+    val isCustom: Boolean,
+    val systemIndex: Int? = null,
+    val customId: String? = null,
+)
+
+/**
  * Immutable UI state for the Equalizer screen.
  */
 @Immutable
 data class EqualizerUiState(
+    val audioSessionId: Int = 0,
     val isEffectsEnabled: Boolean = false,
     val isEqualizerEnabled: Boolean = true,
     val isSessionAttached: Boolean = false,
@@ -38,6 +52,7 @@ data class EqualizerUiState(
     val minBandLevelMb: Int = DEFAULT_MIN_BAND_LEVEL_MB,
     val maxBandLevelMb: Int = DEFAULT_MAX_BAND_LEVEL_MB,
     val bands: List<EqualizerBandUi> = emptyList(),
+    val presets: List<EqPresetChipUi> = emptyList(),
     val bassBoostSupported: Boolean = true,
     val bassBoostEnabled: Boolean = false,
     val bassBoostStrength: Int = 0,

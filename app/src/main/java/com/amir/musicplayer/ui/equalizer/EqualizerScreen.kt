@@ -1,10 +1,19 @@
 package com.amir.musicplayer.ui.equalizer
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.media.audiofx.AudioEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,23 +21,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +56,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,7 +70,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
 import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val COMPACT_BAND_COUNT_THRESHOLD = 6
@@ -85,6 +113,10 @@ data class EqualizerCallbacks(
     val onVirtualizerStrengthChanged: (Int) -> Unit = {},
     val onLoudnessEnabledChanged: (Boolean) -> Unit = {},
     val onLoudnessGainChanged: (Int) -> Unit = {},
+    val onSystemPresetSelected: (Int) -> Unit = {},
+    val onCustomPresetSelected: (String) -> Unit = {},
+    val onSaveCustomPreset: (String) -> Unit = {},
+    val onDeleteCustomPreset: (String) -> Unit = {},
     val onResetFlat: () -> Unit = {},
 )
 
@@ -112,6 +144,10 @@ fun EqualizerRoute(
                 onVirtualizerStrengthChanged = viewModel::onVirtualizerStrengthChanged,
                 onLoudnessEnabledChanged = viewModel::onLoudnessEnabledChanged,
                 onLoudnessGainChanged = viewModel::onLoudnessGainChanged,
+                onSystemPresetSelected = viewModel::onSystemPresetSelected,
+                onCustomPresetSelected = viewModel::onCustomPresetSelected,
+                onSaveCustomPreset = viewModel::onSaveCustomPreset,
+                onDeleteCustomPreset = viewModel::onDeleteCustomPreset,
                 onResetFlat = viewModel::onResetFlat,
             ),
         modifier = modifier,
@@ -119,7 +155,8 @@ fun EqualizerRoute(
 }
 
 /**
- * Interactive multi-band Equalizer screen with real-time dB gain controls and auxiliary DSP effects.
+ * Interactive multi-band Equalizer screen with real-time dB gain controls, auxiliary DSP effects,
+ * presets, and system equalizer delegation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,18 +167,41 @@ fun EqualizerScreen(
     callbacks: EqualizerCallbacks,
     modifier: Modifier = Modifier,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    val systemEqLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+
+    if (showSavePresetDialog) {
+        SavePresetDialog(
+            onConfirm = { name ->
+                callbacks.onSaveCustomPreset(name)
+                showSavePresetDialog = false
+            },
+            onDismiss = { showSavePresetDialog = false },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            EqualizerTopBar(
-                onBack = onBack,
-                onResetFlat = callbacks.onResetFlat,
-            )
-        },
+        topBar = { EqualizerTopBar(onBack = onBack, onResetFlat = callbacks.onResetFlat) },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         EqualizerLazyContent(
             uiState = uiState,
             callbacks = callbacks,
+            onOpenSavePreset = { showSavePresetDialog = true },
+            onOpenSystemEqualizer = {
+                val launched = launchSystemEqualizer(context, uiState.audioSessionId, systemEqLauncher::launch)
+                if (!launched) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(resources.getString(R.string.equalizer_system_unavailable))
+                    }
+                }
+            },
             contentPadding =
                 PaddingValues(
                     start = 16.dp,
@@ -149,10 +209,7 @@ fun EqualizerScreen(
                     top = 8.dp,
                     bottom = bottomContentPadding + 24.dp,
                 ),
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
 }
@@ -161,6 +218,8 @@ fun EqualizerScreen(
 private fun EqualizerLazyContent(
     uiState: EqualizerUiState,
     callbacks: EqualizerCallbacks,
+    onOpenSavePreset: () -> Unit,
+    onOpenSystemEqualizer: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -175,6 +234,15 @@ private fun EqualizerLazyContent(
                 onEffectsEnabledChanged = callbacks.onEffectsEnabledChanged,
             )
         }
+        item(key = "eq_presets_card") {
+            EqualizerPresetsCard(
+                presets = uiState.presets,
+                onSystemPresetSelected = callbacks.onSystemPresetSelected,
+                onCustomPresetSelected = callbacks.onCustomPresetSelected,
+                onDeleteCustomPreset = callbacks.onDeleteCustomPreset,
+                onOpenSavePreset = onOpenSavePreset,
+            )
+        }
         item(key = "eq_bands_card") {
             EqualizerBandsCard(
                 uiState = uiState,
@@ -187,6 +255,9 @@ private fun EqualizerLazyContent(
                 uiState = uiState,
                 callbacks = callbacks,
             )
+        }
+        item(key = "eq_system_panel") {
+            SystemEqualizerCard(onOpenSystemEqualizer = onOpenSystemEqualizer)
         }
     }
 }
@@ -662,6 +733,188 @@ private fun VerticalBandSlider(
         val placeable = measurables.first().measure(rotatedConstraints)
         layout(width = placeable.height, height = placeable.width) {
             placeable.place(x = 0, y = placeable.width)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EqualizerPresetsCard(
+    presets: List<EqPresetChipUi>,
+    onSystemPresetSelected: (Int) -> Unit,
+    onCustomPresetSelected: (String) -> Unit,
+    onDeleteCustomPreset: (String) -> Unit,
+    onOpenSavePreset: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.equalizer_presets_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                TextButton(onClick = onOpenSavePreset) {
+                    Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = stringResource(R.string.equalizer_save_preset))
+                }
+            }
+            if (presets.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.equalizer_presets_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    presets.forEach { preset ->
+                        PresetChipItem(
+                            preset = preset,
+                            onSystemPresetSelected = onSystemPresetSelected,
+                            onCustomPresetSelected = onCustomPresetSelected,
+                            onDeleteCustomPreset = onDeleteCustomPreset,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetChipItem(
+    preset: EqPresetChipUi,
+    onSystemPresetSelected: (Int) -> Unit,
+    onCustomPresetSelected: (String) -> Unit,
+    onDeleteCustomPreset: (String) -> Unit,
+) {
+    val deleteCd = stringResource(R.string.equalizer_delete_preset_cd, preset.label)
+    FilterChip(
+        selected = preset.selected,
+        onClick = {
+            if (preset.isCustom) {
+                preset.customId?.let(onCustomPresetSelected)
+            } else {
+                preset.systemIndex?.let(onSystemPresetSelected)
+            }
+        },
+        label = { Text(text = preset.label) },
+        trailingIcon =
+            if (preset.isCustom && preset.customId != null) {
+                {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = deleteCd,
+                        modifier =
+                            Modifier
+                                .size(18.dp)
+                                .clickable(role = Role.Button) {
+                                    onDeleteCustomPreset(preset.customId)
+                                },
+                    )
+                }
+            } else {
+                null
+            },
+    )
+}
+
+@Composable
+private fun SavePresetDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.equalizer_save_preset_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(text = stringResource(R.string.equalizer_save_preset_hint)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text(text = stringResource(R.string.equalizer_save_preset_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.equalizer_save_preset_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SystemEqualizerCard(onOpenSystemEqualizer: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onOpenSystemEqualizer),
+            leadingContent = {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            headlineContent = { Text(text = stringResource(R.string.equalizer_system_title)) },
+            supportingContent = { Text(text = stringResource(R.string.equalizer_system_desc)) },
+            trailingContent = {
+                Icon(imageVector = Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
+            },
+        )
+    }
+}
+
+/** Builds an Android [AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL] delegation intent. */
+internal fun buildSystemEqualizerIntent(
+    packageName: String,
+    audioSessionId: Int,
+): Intent =
+    Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+        if (audioSessionId > 0) {
+            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+        }
+    }
+
+private fun launchSystemEqualizer(
+    context: Context,
+    audioSessionId: Int,
+    launcher: (Intent) -> Unit,
+): Boolean {
+    val intent = buildSystemEqualizerIntent(context.packageName, audioSessionId)
+    val resolved = intent.resolveActivity(context.packageManager) != null
+    return if (!resolved) {
+        false
+    } else {
+        try {
+            launcher(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
         }
     }
 }

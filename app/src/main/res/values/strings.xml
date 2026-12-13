@@ -156,6 +156,17 @@
     <string name="equalizer_effect_unsupported">Not supported on current audio output</string>
     <string name="equalizer_effect_slider_cd">%1$s level</string>
     <string name="equalizer_effect_toggle_cd">Toggle %1$s</string>
+    <string name="equalizer_presets_title">Presets</string>
+    <string name="equalizer_save_preset">Save preset</string>
+    <string name="equalizer_save_preset_title">Save custom preset</string>
+    <string name="equalizer_save_preset_hint">Preset name</string>
+    <string name="equalizer_save_preset_confirm">Save</string>
+    <string name="equalizer_save_preset_cancel">Cancel</string>
+    <string name="equalizer_delete_preset_cd">Delete %1$s preset</string>
+    <string name="equalizer_presets_empty">Start playback to load device presets or save your own curve</string>
+    <string name="equalizer_system_title">System equalizer</string>
+    <string name="equalizer_system_desc">Open Wavelet or device audio effects panel</string>
+    <string name="equalizer_system_unavailable">No system equalizer app found on this device</string>
     <string name="settings_equalizer_title">Equalizer &amp; audio effects</string>
     <string name="settings_equalizer_desc">Tune multi-band EQ, bass boost, spatializer, and presets</string>
 

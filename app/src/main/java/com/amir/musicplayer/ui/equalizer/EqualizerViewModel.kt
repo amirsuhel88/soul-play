@@ -92,29 +92,36 @@ class EqualizerViewModel
         fun onResetFlat() {
             audioEffectsController.resetBandsToFlat()
         }
+
+        /** Applies a hardware-provided preset by index. */
+        fun onSystemPresetSelected(presetIndex: Int) {
+            audioEffectsController.selectSystemPreset(presetIndex)
+        }
+
+        /** Applies a user-saved custom preset by ID. */
+        fun onCustomPresetSelected(presetId: String) {
+            audioEffectsController.selectCustomPreset(presetId)
+        }
+
+        /** Saves the current EQ curve and audio effects as a named custom preset. */
+        fun onSaveCustomPreset(name: String) {
+            audioEffectsController.saveCustomPreset(name)
+        }
+
+        /** Deletes a user-saved custom preset by ID. */
+        fun onDeleteCustomPreset(presetId: String) {
+            audioEffectsController.deleteCustomPreset(presetId)
+        }
     }
 
 private fun AudioEffectsState.toEqualizerUiState(): EqualizerUiState {
-    val bands =
-        bandLevelsMb.mapIndexed { index, levelMb ->
-            val clampedLevel =
-                levelMb.coerceIn(
-                    capabilities.minBandLevelMb,
-                    capabilities.maxBandLevelMb,
-                )
-            val frequencyHz = capabilities.centerFrequenciesHz.getOrElse(index) { 0 }
-            EqualizerBandUi(
-                index = index,
-                centerFrequencyHz = frequencyHz,
-                frequencyLabel = formatFrequencyLabel(frequencyHz),
-                levelMb = clampedLevel,
-                levelDbText = formatCompactDecibels(clampedLevel),
-            )
-        }
+    val bands = buildBandItems()
+    val presets = buildPresetChips()
     val clampedBass = bassBoostStrength.coerceIn(0, MAX_EFFECT_STRENGTH)
     val clampedVirt = virtualizerStrength.coerceIn(0, MAX_EFFECT_STRENGTH)
     val clampedLoudness = loudnessGainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
     return EqualizerUiState(
+        audioSessionId = audioSessionId,
         isEffectsEnabled = isEffectsEnabled,
         isEqualizerEnabled = isEqualizerEnabled,
         isSessionAttached = isAttached,
@@ -122,6 +129,7 @@ private fun AudioEffectsState.toEqualizerUiState(): EqualizerUiState {
         minBandLevelMb = capabilities.minBandLevelMb,
         maxBandLevelMb = capabilities.maxBandLevelMb,
         bands = bands,
+        presets = presets,
         bassBoostSupported = !isAttached || capabilities.bassBoostSupported,
         bassBoostEnabled = bassBoostEnabled,
         bassBoostStrength = clampedBass,
@@ -136,4 +144,45 @@ private fun AudioEffectsState.toEqualizerUiState(): EqualizerUiState {
         maxLoudnessGainMb = MAX_LOUDNESS_GAIN_MB,
         loudnessDbLabel = formatDecibels(clampedLoudness),
     )
+}
+
+private fun AudioEffectsState.buildBandItems(): List<EqualizerBandUi> =
+    bandLevelsMb.mapIndexed { index, levelMb ->
+        val clampedLevel =
+            levelMb.coerceIn(
+                capabilities.minBandLevelMb,
+                capabilities.maxBandLevelMb,
+            )
+        val frequencyHz = capabilities.centerFrequenciesHz.getOrElse(index) { 0 }
+        EqualizerBandUi(
+            index = index,
+            centerFrequencyHz = frequencyHz,
+            frequencyLabel = formatFrequencyLabel(frequencyHz),
+            levelMb = clampedLevel,
+            levelDbText = formatCompactDecibels(clampedLevel),
+        )
+    }
+
+private fun AudioEffectsState.buildPresetChips(): List<EqPresetChipUi> {
+    val customChips =
+        customPresets.map { preset ->
+            EqPresetChipUi(
+                key = "custom:${preset.id}",
+                label = preset.name,
+                selected = activeCustomPresetId == preset.id,
+                isCustom = true,
+                customId = preset.id,
+            )
+        }
+    val systemChips =
+        capabilities.systemPresets.mapIndexed { index, name ->
+            EqPresetChipUi(
+                key = "system:$index",
+                label = name,
+                selected = activeCustomPresetId == null && activeSystemPresetIndex == index,
+                isCustom = false,
+                systemIndex = index,
+            )
+        }
+    return customChips + systemChips
 }

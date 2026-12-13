@@ -69,6 +69,19 @@ class EqualizerViewModelTest {
                 val loud = awaitItem()
                 assertEquals(1_200, loud.loudnessGainMb)
                 assertEquals("+12.0 dB", loud.loudnessDbLabel)
+
+                viewModel.onSystemPresetSelected(1)
+                val sysPreset = awaitItem()
+                assertTrue(sysPreset.presets.first { it.systemIndex == 1 }.selected)
+
+                viewModel.onSaveCustomPreset("My Bass")
+                val saved = awaitItem()
+                val customChip = saved.presets.first { it.isCustom && it.label == "My Bass" }
+                assertTrue(customChip.selected)
+
+                viewModel.onDeleteCustomPreset(customChip.customId!!)
+                val deleted = awaitItem()
+                assertTrue(deleted.presets.none { it.isCustom })
             }
         }
 }

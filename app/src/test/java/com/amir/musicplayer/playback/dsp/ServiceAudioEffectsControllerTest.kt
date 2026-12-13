@@ -1,17 +1,40 @@
 package com.amir.musicplayer.playback.dsp
 
+import com.amir.musicplayer.domain.model.CustomEqPreset
+import com.amir.musicplayer.domain.model.PersistedAudioEffectsConfig
 import com.amir.musicplayer.testing.FakeAudioEffectsBackendFactory
+import com.amir.musicplayer.testing.FakeAudioEffectsStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ServiceAudioEffectsControllerTest {
+    private fun createController(
+        factory: FakeAudioEffectsBackendFactory = FakeAudioEffectsBackendFactory(),
+        store: FakeAudioEffectsStore = FakeAudioEffectsStore(),
+        testScope: TestScope = TestScope(UnconfinedTestDispatcher()),
+    ): ServiceAudioEffectsController =
+        ServiceAudioEffectsController(
+            backendFactory = factory,
+            audioEffectsStore = store,
+            scope = testScope,
+        )
+
     @Test
     fun `ignores non-positive audioSessionId when unattached`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
 
         controller.attachAudioSession(0)
         controller.attachAudioSession(-1)
@@ -24,7 +47,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `attaches valid session and avoids duplicate rebind for same id`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
 
         controller.attachAudioSession(42)
         controller.attachAudioSession(42)
@@ -38,7 +61,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `rebinds and preserves settings when audioSessionId changes on route switch`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(10)
         controller.setEffectsEnabled(true)
         controller.setBandLevel(0, 600)
@@ -66,7 +89,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `clamps band levels and strengths to hardware bounds`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(5)
         controller.setEffectsEnabled(true)
 
@@ -88,7 +111,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `reapplyOnRouteChange re-pushes active configuration to current backend`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(7)
         controller.setEffectsEnabled(true)
         val backend = factory.createdSessions.single()
@@ -102,7 +125,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `release detaches backend while preserving user configuration for next session`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(8)
         controller.setEffectsEnabled(true)
         controller.setBandLevel(2, 400)
@@ -119,7 +142,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `selectSystemPreset updates bands and manual edit clears active preset`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(15)
 
         controller.selectSystemPreset(1)
@@ -134,7 +157,7 @@ class ServiceAudioEffectsControllerTest {
     @Test
     fun `loudness enhancer and independent bypass switches toggle DSP nodes accurately`() {
         val factory = FakeAudioEffectsBackendFactory()
-        val controller = ServiceAudioEffectsController(factory)
+        val controller = createController(factory = factory)
         controller.attachAudioSession(25)
         controller.setEffectsEnabled(true)
         controller.setEqualizerEnabled(false)
@@ -154,7 +177,6 @@ class ServiceAudioEffectsControllerTest {
         assertTrue(backend.loudnessEnabled)
         assertEquals(3_000, backend.loudnessGainMb)
 
-        // Master bypass disables all active nodes without losing saved parameter values.
         controller.setEffectsEnabled(false)
         assertFalse(backend.equalizerEnabled)
         assertFalse(backend.bassBoostEnabled)
@@ -162,4 +184,67 @@ class ServiceAudioEffectsControllerTest {
         assertFalse(backend.loudnessEnabled)
         assertEquals(3_000, controller.state.value.loudnessGainMb)
     }
+
+    @Test
+    fun `restores persisted config on init and saves selects deletes custom presets`() =
+        runTest {
+            val savedPreset =
+                CustomEqPreset(
+                    id = "preset-warm",
+                    name = "Warm",
+                    bandLevelsMb = listOf(400, 200, 0, -100, -200),
+                    bassBoostEnabled = true,
+                    bassBoostStrength = 450,
+                )
+            val store =
+                FakeAudioEffectsStore(
+                    PersistedAudioEffectsConfig(
+                        isEffectsEnabled = true,
+                        bandLevelsMb = savedPreset.bandLevelsMb,
+                        bassBoostEnabled = true,
+                        bassBoostStrength = 450,
+                        activeCustomPresetId = "preset-warm",
+                        customPresets = listOf(savedPreset),
+                    ),
+                )
+            val factory = FakeAudioEffectsBackendFactory()
+            val controllerScope = TestScope(StandardTestDispatcher(testScheduler))
+            try {
+                val controller =
+                    ServiceAudioEffectsController(
+                        backendFactory = factory,
+                        audioEffectsStore = store,
+                        scope = controllerScope,
+                    )
+                runCurrent()
+
+                assertTrue(controller.state.value.isEffectsEnabled)
+                assertEquals("preset-warm", controller.state.value.activeCustomPresetId)
+                assertEquals(listOf(400, 200, 0, -100, -200), controller.state.value.bandLevelsMb)
+
+                controller.attachAudioSession(30)
+                controller.setBandLevel(0, 700)
+                controller.saveCustomPreset("Bass Heavy")
+                advanceUntilIdle()
+
+                val customList = controller.state.value.customPresets
+                assertEquals(2, customList.size)
+                val created = customList.last()
+                assertEquals("Bass Heavy", created.name)
+                assertEquals(700, created.bandLevelsMb[0])
+                assertEquals(created.id, controller.state.value.activeCustomPresetId)
+                assertEquals(2, store.storedConfig?.customPresets?.size)
+
+                controller.selectCustomPreset("preset-warm")
+                assertEquals(listOf(400, 200, 0, -100, -200), controller.state.value.bandLevelsMb)
+                assertEquals("preset-warm", controller.state.value.activeCustomPresetId)
+
+                controller.deleteCustomPreset("preset-warm")
+                advanceUntilIdle()
+                assertEquals(1, controller.state.value.customPresets.size)
+                assertNull(controller.state.value.activeCustomPresetId)
+            } finally {
+                controllerScope.cancel()
+            }
+        }
 }

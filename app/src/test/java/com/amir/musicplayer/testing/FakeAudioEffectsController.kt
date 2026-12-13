@@ -2,6 +2,7 @@ package com.amir.musicplayer.testing
 
 import com.amir.musicplayer.domain.model.AudioEffectsCapabilities
 import com.amir.musicplayer.domain.model.AudioEffectsState
+import com.amir.musicplayer.domain.model.CustomEqPreset
 import com.amir.musicplayer.domain.model.MAX_EFFECT_STRENGTH
 import com.amir.musicplayer.domain.model.MAX_LOUDNESS_GAIN_MB
 import com.amir.musicplayer.playback.dsp.AudioEffectsController
@@ -30,16 +31,6 @@ class FakeAudioEffectsController(
 ) : AudioEffectsController {
     val mutableState = MutableStateFlow(initialState)
     override val state: StateFlow<AudioEffectsState> = mutableState.asStateFlow()
-
-    override fun attachAudioSession(audioSessionId: Int) {
-        mutableState.value = mutableState.value.copy(audioSessionId = audioSessionId, isAttached = audioSessionId > 0)
-    }
-
-    override fun reapplyOnRouteChange() = Unit
-
-    override fun release() {
-        mutableState.value = mutableState.value.copy(audioSessionId = 0, isAttached = false)
-    }
 
     override fun setEffectsEnabled(enabled: Boolean) {
         mutableState.value = mutableState.value.copy(isEffectsEnabled = enabled)
@@ -94,6 +85,58 @@ class FakeAudioEffectsController(
     }
 
     override fun selectSystemPreset(presetIndex: Int) {
-        mutableState.value = mutableState.value.copy(activeSystemPresetIndex = presetIndex)
+        mutableState.value =
+            mutableState.value.copy(
+                activeSystemPresetIndex = presetIndex,
+                activeCustomPresetId = null,
+            )
+    }
+
+    override fun saveCustomPreset(name: String) {
+        val current = mutableState.value
+        val preset =
+            CustomEqPreset(
+                id = "custom-${current.customPresets.size + 1}",
+                name = name.trim(),
+                bandLevelsMb = current.bandLevelsMb,
+                bassBoostEnabled = current.bassBoostEnabled,
+                bassBoostStrength = current.bassBoostStrength,
+                virtualizerEnabled = current.virtualizerEnabled,
+                virtualizerStrength = current.virtualizerStrength,
+                loudnessEnabled = current.loudnessEnhancerEnabled,
+                loudnessGainMb = current.loudnessGainMb,
+            )
+        mutableState.value =
+            current.copy(
+                customPresets = current.customPresets + preset,
+                activeCustomPresetId = preset.id,
+                activeSystemPresetIndex = null,
+            )
+    }
+
+    override fun selectCustomPreset(presetId: String) {
+        val current = mutableState.value
+        val preset = current.customPresets.firstOrNull { it.id == presetId } ?: return
+        mutableState.value =
+            current.copy(
+                bandLevelsMb = preset.bandLevelsMb,
+                bassBoostEnabled = preset.bassBoostEnabled,
+                bassBoostStrength = preset.bassBoostStrength,
+                virtualizerEnabled = preset.virtualizerEnabled,
+                virtualizerStrength = preset.virtualizerStrength,
+                loudnessEnhancerEnabled = preset.loudnessEnabled,
+                loudnessGainMb = preset.loudnessGainMb,
+                activeCustomPresetId = preset.id,
+                activeSystemPresetIndex = null,
+            )
+    }
+
+    override fun deleteCustomPreset(presetId: String) {
+        val current = mutableState.value
+        mutableState.value =
+            current.copy(
+                customPresets = current.customPresets.filterNot { it.id == presetId },
+                activeCustomPresetId = current.activeCustomPresetId.takeUnless { it == presetId },
+            )
     }
 }

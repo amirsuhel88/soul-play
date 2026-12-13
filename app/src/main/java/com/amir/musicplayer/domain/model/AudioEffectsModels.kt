@@ -18,6 +18,41 @@ const val MAX_LOUDNESS_GAIN_MB = 3_000
 val DEFAULT_BAND_FREQUENCIES_HZ: List<Int> = listOf(60, 230, 910, 3_600, 14_000)
 
 /**
+ * User-defined equalizer and audio effects preset persisted in DataStore.
+ */
+@Immutable
+data class CustomEqPreset(
+    val id: String,
+    val name: String,
+    val bandLevelsMb: List<Int>,
+    val bassBoostEnabled: Boolean = false,
+    val bassBoostStrength: Int = 0,
+    val virtualizerEnabled: Boolean = false,
+    val virtualizerStrength: Int = 0,
+    val loudnessEnabled: Boolean = false,
+    val loudnessGainMb: Int = 0,
+)
+
+/**
+ * Persisted DSP configuration snapshot stored in Jetpack Proto DataStore.
+ */
+@Immutable
+data class PersistedAudioEffectsConfig(
+    val isEffectsEnabled: Boolean = false,
+    val isEqualizerEnabled: Boolean = true,
+    val bandLevelsMb: List<Int> = List(DEFAULT_BAND_FREQUENCIES_HZ.size) { 0 },
+    val bassBoostEnabled: Boolean = false,
+    val bassBoostStrength: Int = 0,
+    val virtualizerEnabled: Boolean = false,
+    val virtualizerStrength: Int = 0,
+    val loudnessEnhancerEnabled: Boolean = false,
+    val loudnessGainMb: Int = 0,
+    val activeSystemPresetIndex: Int? = null,
+    val activeCustomPresetId: String? = null,
+    val customPresets: List<CustomEqPreset> = emptyList(),
+)
+
+/**
  * Hardware DSP capabilities exposed by the currently bound Android audio session.
  */
 @Immutable
@@ -50,5 +85,7 @@ data class AudioEffectsState(
     val loudnessEnhancerEnabled: Boolean = false,
     val loudnessGainMb: Int = 0,
     val activeSystemPresetIndex: Int? = null,
+    val activeCustomPresetId: String? = null,
+    val customPresets: List<CustomEqPreset> = emptyList(),
     val capabilities: AudioEffectsCapabilities = AudioEffectsCapabilities(),
 )

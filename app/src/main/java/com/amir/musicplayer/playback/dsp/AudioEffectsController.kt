@@ -4,12 +4,9 @@ import com.amir.musicplayer.domain.model.AudioEffectsState
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Service-owned controller managing Android DSP audio effects bound to the active playback session.
+ * Service-only lifecycle interface for binding DSP effects to ExoPlayer's active `audioSessionId`.
  */
-interface AudioEffectsController {
-    /** Current reactive snapshot of DSP attachment, capabilities, and effect parameters. */
-    val state: StateFlow<AudioEffectsState>
-
+interface AudioEffectsSessionBinder {
     /** Attaches or re-binds DSP effects to [audioSessionId], ignoring invalid non-positive IDs. */
     fun attachAudioSession(audioSessionId: Int)
 
@@ -18,6 +15,14 @@ interface AudioEffectsController {
 
     /** Releases all native DSP nodes and detaches from the current audio session. */
     fun release()
+}
+
+/**
+ * Service-owned controller managing Android DSP audio effects parameters and presets.
+ */
+interface AudioEffectsController {
+    /** Current reactive snapshot of DSP attachment, capabilities, and effect parameters. */
+    val state: StateFlow<AudioEffectsState>
 
     /** Enables or bypasses the entire DSP effect chain. */
     fun setEffectsEnabled(enabled: Boolean)
@@ -54,4 +59,13 @@ interface AudioEffectsController {
 
     /** Applies a hardware-provided preset by zero-based [presetIndex]. */
     fun selectSystemPreset(presetIndex: Int)
+
+    /** Saves the current band levels and auxiliary effects under a custom preset [name]. */
+    fun saveCustomPreset(name: String)
+
+    /** Applies a previously saved custom preset identified by [presetId]. */
+    fun selectCustomPreset(presetId: String)
+
+    /** Deletes a previously saved custom preset identified by [presetId]. */
+    fun deleteCustomPreset(presetId: String)
 }
