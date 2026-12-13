@@ -224,6 +224,34 @@ class AppDatabaseTest {
         migrated.close()
     }
 
+    @Test
+    fun migrate3To4AddsFolderColumnsAndPreservesTracks() {
+        val helper =
+            MigrationTestHelper(
+                InstrumentationRegistry.getInstrumentation(),
+                AppDatabase::class.java,
+            )
+        val dbName = "migration_3_4_test.db"
+        helper.createDatabase(dbName, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO tracks (id, uri, title, artistId, artistName, albumId, albumTitle, " +
+                    "durationMs, trackNumber, discNumber, year, mimeType, sizeBytes, dateAddedSec, " +
+                    "dateModifiedSec, lastSeenScanId) VALUES (5, 'content://audio/5', 'Sky', 1, " +
+                    "'Artist', 2, 'Album', 120000, 1, 1, 2024, 'audio/mpeg', 1000, 100, 100, 1)",
+            )
+        }
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 4, true, DatabaseMigrations.MIGRATION_3_4)
+        migrated.query("SELECT id, title, folderPath, folderName FROM tracks WHERE id = 5").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(5L, cursor.getLong(0))
+            assertEquals("Sky", cursor.getString(1))
+            assertEquals("", cursor.getString(2))
+            assertEquals("", cursor.getString(3))
+        }
+        migrated.close()
+    }
+
     private fun testTrack(
         id: Long,
         title: String = "Track $id",

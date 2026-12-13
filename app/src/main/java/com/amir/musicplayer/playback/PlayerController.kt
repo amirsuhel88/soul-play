@@ -23,6 +23,9 @@ interface PlayerController {
     /** One-off playback error notifications (for example, skipping an unplayable track). */
     val errors: Flow<PlaybackError>
 
+    /** Current service-owned sleep timer status. */
+    val sleepTimerState: StateFlow<SleepTimerState>
+
     /** Replaces the queue with [tracks], prepares, and starts playback from [startIndex]. */
     fun play(
         tracks: List<Track>,
@@ -68,4 +71,13 @@ interface PlayerController {
 
     /** Enables or disables player shuffle mode. */
     fun setShuffleEnabled(enabled: Boolean)
+
+    /** Schedules or cancels the service-owned sleep timer. */
+    fun setSleepTimer(target: SleepTimerTarget)
+
+    /** Updates live playback [speed] (`0.5f..2.0f`) and [pitch] (`0.5f..2.0f`). */
+    fun setPlaybackParameters(
+        speed: Float,
+        pitch: Float,
+    )
 }

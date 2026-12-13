@@ -5,11 +5,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.amir.musicplayer.domain.model.ThemeMode
 import com.amir.musicplayer.playback.SavedPlaybackQueue
+import com.amir.musicplayer.playback.TransitionFadeEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -82,6 +84,30 @@ class SettingsDataStore
         val notificationPromptShown: Flow<Boolean> =
             safeData.map { prefs -> prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false }
 
+        /** Emits the persisted playback speed (`0.5f..2.0f`, default `1.0f`). */
+        val playbackSpeed: Flow<Float> =
+            safeData.map { prefs ->
+                TransitionFadeEngine.clampPlaybackSpeed(
+                    prefs[Keys.PLAYBACK_SPEED] ?: TransitionFadeEngine.DEFAULT_PLAYBACK_SPEED,
+                )
+            }
+
+        /** Emits the persisted playback pitch (`0.5f..2.0f`, default `1.0f`). */
+        val playbackPitch: Flow<Float> =
+            safeData.map { prefs ->
+                TransitionFadeEngine.clampPlaybackPitch(
+                    prefs[Keys.PLAYBACK_PITCH] ?: TransitionFadeEngine.DEFAULT_PLAYBACK_PITCH,
+                )
+            }
+
+        /** Emits the configured crossfade transition duration in seconds (`0..12`). */
+        val crossfadeSeconds: Flow<Int> =
+            safeData.map { prefs ->
+                TransitionFadeEngine.clampCrossfadeSeconds(
+                    prefs[Keys.CROSSFADE_SECONDS] ?: 0,
+                )
+            }
+
         /** Persists a new minimum track duration threshold in milliseconds. */
         suspend fun setMinDurationMs(durationMs: Long) {
             require(durationMs >= 0L) { "Minimum duration must be non-negative" }
@@ -153,6 +179,27 @@ class SettingsDataStore
             }
         }
 
+        /** Persists playback speed (`0.5f..2.0f`). */
+        suspend fun setPlaybackSpeed(speed: Float) {
+            dataStore.edit { prefs ->
+                prefs[Keys.PLAYBACK_SPEED] = TransitionFadeEngine.clampPlaybackSpeed(speed)
+            }
+        }
+
+        /** Persists playback pitch (`0.5f..2.0f`). */
+        suspend fun setPlaybackPitch(pitch: Float) {
+            dataStore.edit { prefs ->
+                prefs[Keys.PLAYBACK_PITCH] = TransitionFadeEngine.clampPlaybackPitch(pitch)
+            }
+        }
+
+        /** Persists track-transition crossfade duration in seconds (`0..12`). */
+        suspend fun setCrossfadeSeconds(seconds: Int) {
+            dataStore.edit { prefs ->
+                prefs[Keys.CROSSFADE_SECONDS] = TransitionFadeEngine.clampCrossfadeSeconds(seconds)
+            }
+        }
+
         /** Reads the saved playback queue snapshot for session resumption, or `null` if none exists. */
         suspend fun readPlaybackQueue(): SavedPlaybackQueue? {
             val prefs = safeData.first()
@@ -207,6 +254,9 @@ class SettingsDataStore
             val RESUMPTION_TRACK_IDS = stringPreferencesKey("resumption_track_ids")
             val RESUMPTION_START_INDEX = intPreferencesKey("resumption_start_index")
             val RESUMPTION_POSITION_MS = longPreferencesKey("resumption_position_ms")
+            val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+            val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
+            val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         }
 
         companion object {

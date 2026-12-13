@@ -113,4 +113,35 @@ class AudioCursorMapperTest {
         assertEquals("Unknown Artist", mapped?.artistName)
         assertEquals("Unknown Album", mapped?.albumTitle)
     }
+
+    @Test
+    fun `resolves folder path and name from scoped RELATIVE_PATH and legacy DATA path`() {
+        val scoped =
+            AudioCursorMapper.mapRow(
+                row = baseRow().copy(rawRelativePath = "Music/Synthwave/"),
+                minDurationMs = 30_000L,
+            )
+        assertEquals("Music/Synthwave", scoped?.folderPath)
+        assertEquals("Synthwave", scoped?.folderName)
+
+        val legacy =
+            AudioCursorMapper.mapRow(
+                row =
+                    baseRow().copy(
+                        rawRelativePath = null,
+                        rawDataPath = "/storage/emulated/0/Podcasts/Daily/episode.mp3",
+                    ),
+                minDurationMs = 30_000L,
+            )
+        assertEquals("Podcasts/Daily", legacy?.folderPath)
+        assertEquals("Daily", legacy?.folderName)
+
+        val fallback =
+            AudioCursorMapper.mapRow(
+                row = baseRow().copy(rawRelativePath = null, rawDataPath = null),
+                minDurationMs = 30_000L,
+            )
+        assertEquals("", fallback?.folderPath)
+        assertEquals("Internal Storage", fallback?.folderName)
+    }
 }

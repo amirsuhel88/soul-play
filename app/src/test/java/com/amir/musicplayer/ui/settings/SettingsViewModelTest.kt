@@ -26,6 +26,7 @@ class SettingsViewModelTest {
                 SettingsViewModel(
                     settingsRepository = settingsRepo,
                     lyricsPreferencesRepository = settingsRepo,
+                    playbackTuningRepository = settingsRepo,
                     rescanLibrary = RescanLibraryUseCase(libraryRepo),
                 )
 
@@ -48,6 +49,9 @@ class SettingsViewModelTest {
 
                 vm.onAudioOffloadChanged(false)
                 assertFalse(awaitItem().audioOffloadEnabled)
+
+                vm.onCrossfadeSecondsChanged(8)
+                assertEquals(8, awaitItem().crossfadeSeconds)
 
                 vm.onVisualizerEnabledChanged(false)
                 assertFalse(awaitItem().visualizerEnabled)

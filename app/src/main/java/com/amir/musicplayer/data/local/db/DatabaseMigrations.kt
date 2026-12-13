@@ -77,4 +77,14 @@ object DatabaseMigrations {
                 )
             }
         }
+
+    /** Adds `folderPath` and `folderName` columns plus index on `tracks` for folder browsing. */
+    val MIGRATION_3_4: Migration =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `folderPath` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tracks` ADD COLUMN `folderName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracks_folderPath` ON `tracks` (`folderPath`)")
+            }
+        }
 }

@@ -148,12 +148,14 @@ class NowPlayingSheetUiTest {
         repo: FakeLibraryRepository,
         player: FakePlayerController,
         lyricsRepository: FakeLyricsRepository = FakeLyricsRepository(),
+        settingsRepository: FakeSettingsRepository = FakeSettingsRepository(),
     ): NowPlayingViewModel =
         NowPlayingViewModel(
             player = player,
             toggleFavorite = ToggleFavoriteUseCase(repo),
             spectrumBridge = PcmSpectrumBridge(),
             lyricsRepository = lyricsRepository,
-            settingsRepository = FakeSettingsRepository(),
+            settingsRepository = settingsRepository,
+            playbackTuningRepository = settingsRepository,
         )
 }

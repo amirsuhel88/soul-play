@@ -3,6 +3,7 @@ package com.amir.musicplayer.testing
 import androidx.media3.common.C
 import androidx.media3.common.FlagSet
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -26,6 +27,7 @@ class FakeJvmPlayer {
     var bufferedPositionValue: Long = 0L
     var durationValue: Long = C.TIME_UNSET
     var seekToPreviousCommandAvailable: Boolean = true
+    var playbackParametersValue: PlaybackParameters = PlaybackParameters.DEFAULT
 
     var prepareCalls: Int = 0
         private set
@@ -136,6 +138,7 @@ class FakeJvmPlayer {
                 "getCurrentPosition" to { currentPositionValue },
                 "getBufferedPosition" to { bufferedPositionValue },
                 "getDuration" to { durationValue },
+                "getPlaybackParameters" to { playbackParametersValue },
             )
 
         private val commands: Map<String, (Array<out Any?>) -> Any?> =
@@ -153,6 +156,10 @@ class FakeJvmPlayer {
                 "setShuffleModeEnabled" to { args ->
                     shuffleModeEnabledValue = args[0] as Boolean
                     dispatchEvents(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
+                },
+                "setPlaybackParameters" to { args ->
+                    playbackParametersValue = args[0] as PlaybackParameters
+                    dispatchEvents(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)
                 },
                 "setMediaItems" to ::handleSetMediaItems,
                 "addMediaItem" to ::handleAddMediaItem,

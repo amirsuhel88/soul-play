@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,11 +58,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.BuildConfig
 import com.amir.musicplayer.R
 import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.playback.TransitionFadeEngine
 import com.amir.musicplayer.ui.permission.hasNotificationPermission
 import com.amir.musicplayer.ui.permission.openNotificationSettings
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
+import kotlin.math.roundToInt
 
 private val MIN_DURATION_OPTIONS_SEC = listOf(0, 15, 30, 60)
+private const val CROSSFADE_SLIDER_STEPS = 11
 
 /** Stateful route for the Settings screen. */
 @Composable
@@ -81,6 +85,7 @@ fun SettingsRoute(
         onThemeOnlyOnNowPlayingChanged = viewModel::onThemeOnlyOnNowPlayingChanged,
         onForceDarkNowPlayingChanged = viewModel::onForceDarkNowPlayingChanged,
         onAudioOffloadChanged = viewModel::onAudioOffloadChanged,
+        onCrossfadeSecondsChanged = viewModel::onCrossfadeSecondsChanged,
         onOpenEqualizer = onOpenEqualizer,
         onMinDurationSelected = viewModel::onMinDurationSecondsSelected,
         onVisualizerEnabledChanged = viewModel::onVisualizerEnabledChanged,
@@ -107,6 +112,7 @@ fun SettingsScreen(
     onVisualizerEnabledChanged: (Boolean) -> Unit,
     onRescanLibrary: () -> Unit,
     modifier: Modifier = Modifier,
+    onCrossfadeSecondsChanged: (Int) -> Unit = {},
     onOnlineLyricsEnabledChanged: (Boolean) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
 ) {
@@ -136,6 +142,7 @@ fun SettingsScreen(
             onThemeOnlyOnNowPlayingChanged = onThemeOnlyOnNowPlayingChanged,
             onForceDarkNowPlayingChanged = onForceDarkNowPlayingChanged,
             onAudioOffloadChanged = onAudioOffloadChanged,
+            onCrossfadeSecondsChanged = onCrossfadeSecondsChanged,
             onOpenEqualizer = onOpenEqualizer,
             onOpenNotifications = { context.openNotificationSettings() },
             onOpenBatteryHelp = { showBatteryHelpDialog = true },
@@ -157,6 +164,7 @@ private fun SettingsSectionsList(
     onThemeOnlyOnNowPlayingChanged: (Boolean) -> Unit,
     onForceDarkNowPlayingChanged: (Boolean) -> Unit,
     onAudioOffloadChanged: (Boolean) -> Unit,
+    onCrossfadeSecondsChanged: (Int) -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
@@ -181,8 +189,10 @@ private fun SettingsSectionsList(
         item(key = "section_playback") {
             PlaybackSettingsSection(
                 audioOffloadEnabled = uiState.audioOffloadEnabled,
+                crossfadeSeconds = uiState.crossfadeSeconds,
                 notificationsEnabled = notificationsEnabled,
                 onAudioOffloadChanged = onAudioOffloadChanged,
+                onCrossfadeSecondsChanged = onCrossfadeSecondsChanged,
                 onOpenEqualizer = onOpenEqualizer,
                 onOpenNotifications = onOpenNotifications,
                 onOpenBatteryHelp = onOpenBatteryHelp,
@@ -273,8 +283,10 @@ private fun ThemeSettingsSection(
 @Composable
 private fun PlaybackSettingsSection(
     audioOffloadEnabled: Boolean,
+    crossfadeSeconds: Int,
     notificationsEnabled: Boolean,
     onAudioOffloadChanged: (Boolean) -> Unit,
+    onCrossfadeSecondsChanged: (Int) -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
@@ -290,6 +302,10 @@ private fun PlaybackSettingsSection(
         subtitle = stringResource(R.string.settings_audio_offload_desc),
         checked = audioOffloadEnabled,
         onCheckedChange = onAudioOffloadChanged,
+    )
+    CrossfadeSliderControl(
+        crossfadeSeconds = crossfadeSeconds,
+        onCrossfadeSecondsChanged = onCrossfadeSecondsChanged,
     )
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onOpenNotifications),
@@ -313,6 +329,42 @@ private fun PlaybackSettingsSection(
         supportingContent = { Text(text = stringResource(R.string.settings_battery_help_desc)) },
     )
     HorizontalDivider()
+}
+
+@Composable
+private fun CrossfadeSliderControl(
+    crossfadeSeconds: Int,
+    onCrossfadeSecondsChanged: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val label =
+            if (crossfadeSeconds <= 0) {
+                stringResource(R.string.settings_crossfade_off)
+            } else {
+                stringResource(R.string.settings_crossfade_seconds, crossfadeSeconds)
+            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_crossfade_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = crossfadeSeconds.toFloat(),
+            onValueChange = { raw -> onCrossfadeSecondsChanged(raw.roundToInt()) },
+            valueRange = 0f..TransitionFadeEngine.MAX_CROSSFADE_SECONDS.toFloat(),
+            steps = CROSSFADE_SLIDER_STEPS,
+        )
+    }
 }
 
 @Composable

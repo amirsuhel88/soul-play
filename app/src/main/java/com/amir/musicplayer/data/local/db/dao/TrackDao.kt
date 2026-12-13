@@ -3,6 +3,7 @@ package com.amir.musicplayer.data.local.db.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import com.amir.musicplayer.data.local.db.entity.FolderSummaryRow
 import com.amir.musicplayer.data.local.db.entity.IdModified
 import com.amir.musicplayer.data.local.db.entity.TrackEntity
 import com.amir.musicplayer.data.local.db.entity.TrackWithFavorite
@@ -60,6 +61,32 @@ interface TrackDao {
         SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
         FROM tracks
         LEFT JOIN favorites ON tracks.id = favorites.trackId
+        WHERE tracks.folderPath = :folderPath
+        ORDER BY tracks.title COLLATE NOCASE ASC
+        """,
+    )
+    fun observeByFolder(folderPath: String): Flow<List<TrackWithFavorite>>
+
+    @Query(
+        """
+        SELECT
+            folderPath,
+            folderName,
+            COUNT(*) AS trackCount,
+            MIN(albumId) AS sampleAlbumId,
+            MIN(uri) AS sampleTrackUri
+        FROM tracks
+        GROUP BY folderPath
+        ORDER BY folderName COLLATE NOCASE ASC
+        """,
+    )
+    fun observeFolders(): Flow<List<FolderSummaryRow>>
+
+    @Query(
+        """
+        SELECT tracks.*, CASE WHEN favorites.trackId IS NOT NULL THEN 1 ELSE 0 END AS isFavorite
+        FROM tracks
+        LEFT JOIN favorites ON tracks.id = favorites.trackId
         WHERE tracks.title LIKE '%' || :query || '%'
            OR tracks.artistName LIKE '%' || :query || '%'
            OR tracks.albumTitle LIKE '%' || :query || '%'
@@ -100,7 +127,7 @@ interface TrackDao {
         }
     }
 
-    @Query("SELECT id, dateModifiedSec FROM tracks")
+    @Query("SELECT id, dateModifiedSec, folderName FROM tracks")
     suspend fun idsWithModified(): List<IdModified>
 
     @Upsert

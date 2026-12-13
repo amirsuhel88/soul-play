@@ -9,6 +9,7 @@ import com.amir.musicplayer.di.IoDispatcher
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.AppError
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.FolderSummary
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.ScanState
 import com.amir.musicplayer.domain.model.Track
@@ -61,6 +62,11 @@ class RoomLibraryRepository
                 .observeByArtist(artistId)
                 .map { rows -> rows.map { it.toDomain() } }
 
+        override fun observeTracksByFolder(folderPath: String): Flow<List<Track>> =
+            trackDao
+                .observeByFolder(folderPath)
+                .map { rows -> rows.map { it.toDomain() } }
+
         override fun observeAlbums(): Flow<List<Album>> =
             libraryDao
                 .observeAlbums()
@@ -70,6 +76,21 @@ class RoomLibraryRepository
             libraryDao
                 .observeArtists()
                 .map { rows -> rows.map { it.toDomain() } }
+
+        override fun observeFolders(): Flow<List<FolderSummary>> =
+            trackDao
+                .observeFolders()
+                .map { rows ->
+                    rows.map { row ->
+                        FolderSummary(
+                            path = row.folderPath,
+                            name = row.folderName,
+                            trackCount = row.trackCount,
+                            sampleAlbumId = row.sampleAlbumId,
+                            sampleTrackUri = row.sampleTrackUri,
+                        )
+                    }
+                }
 
         override fun searchTracks(query: String): Flow<List<Track>> =
             trackDao

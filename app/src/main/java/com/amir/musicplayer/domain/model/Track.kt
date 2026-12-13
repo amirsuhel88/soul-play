@@ -21,4 +21,6 @@ data class Track(
     val dateModifiedSec: Long,
     val albumArtUri: String,
     val isFavorite: Boolean = false,
+    val folderPath: String = "",
+    val folderName: String = "",
 )

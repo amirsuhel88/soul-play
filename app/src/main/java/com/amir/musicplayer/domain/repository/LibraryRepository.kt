@@ -2,6 +2,7 @@ package com.amir.musicplayer.domain.repository
 
 import com.amir.musicplayer.domain.model.Album
 import com.amir.musicplayer.domain.model.Artist
+import com.amir.musicplayer.domain.model.FolderSummary
 import com.amir.musicplayer.domain.model.Outcome
 import com.amir.musicplayer.domain.model.ScanState
 import com.amir.musicplayer.domain.model.Track
@@ -27,11 +28,17 @@ interface LibraryRepository {
     /** Emits tracks belonging to [artistId] ordered by album, disc, and track number. */
     fun observeTracksByArtist(artistId: Long): Flow<List<Track>>
 
+    /** Emits tracks stored inside [folderPath] sorted by title. */
+    fun observeTracksByFolder(folderPath: String): Flow<List<Track>>
+
     /** Emits all aggregated albums sorted by title. */
     fun observeAlbums(): Flow<List<Album>>
 
     /** Emits all aggregated artists sorted by name. */
     fun observeArtists(): Flow<List<Artist>>
+
+    /** Emits all aggregated audio folders sorted by folder name. */
+    fun observeFolders(): Flow<List<FolderSummary>>
 
     /** Emits tracks matching the case-insensitive query [query]. */
     fun searchTracks(query: String): Flow<List<Track>>

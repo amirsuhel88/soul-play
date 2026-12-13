@@ -181,8 +181,13 @@ class LibraryViewModel
             combine(
                 playlistRepository.observePlaylists(),
                 libraryRepository.observeFavoriteTracks(),
-            ) { playlists, favoriteTracks ->
-                playlists.map { it.toUiModel() } to favoriteTracks.size
+                libraryRepository.observeFolders(),
+            ) { playlists, favoriteTracks, folders ->
+                Triple(
+                    playlists.map { it.toUiModel() },
+                    favoriteTracks.size,
+                    folders.map { it.toUiModel() },
+                )
             }
 
         /** Reactive UI state backed by Room flows and MediaStore scan state. */
@@ -193,7 +198,7 @@ class LibraryViewModel
                 libraryStreams.scanState,
                 uiControls,
                 playerController.currentTrack.map { it?.id },
-            ) { (tracks, albums, artists), (playlists, favoritesCount), scanState, controls, activeTrackId ->
+            ) { (tracks, albums, artists), (playlists, favoritesCount, folders), scanState, controls, activeTrackId ->
                 val banner = resolveBanner(scanState = scanState, actionErrorRes = controls.actionErrorRes)
                 LibraryUiState.Ready(
                     tracks = tracks,
@@ -206,6 +211,7 @@ class LibraryViewModel
                     isSearchExpanded = controls.isSearchExpanded,
                     activeTrackId = activeTrackId,
                     playlists = playlists,
+                    folders = folders,
                     favoritesCount = favoritesCount,
                 )
             }.stateIn(

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +63,7 @@ private val PLAYLIST_ART_RADIUS = 10.dp
 private const val CONTENT_TYPE_TRACK = "track"
 private const val CONTENT_TYPE_ALBUM = "album"
 private const val CONTENT_TYPE_ARTIST = "artist"
+private const val CONTENT_TYPE_FOLDER = "folder"
 private const val CONTENT_TYPE_PLAYLIST = "playlist"
 
 @Composable
@@ -226,6 +228,74 @@ internal fun ArtistList(
             HorizontalDivider()
         }
     }
+}
+
+@Composable
+internal fun FolderList(
+    folders: List<FolderUiModel>,
+    bottomContentPadding: Dp,
+    onFolderClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding + 8.dp),
+    ) {
+        items(
+            items = folders,
+            key = { it.path },
+            contentType = { CONTENT_TYPE_FOLDER },
+        ) { folder ->
+            FolderRow(folder = folder, onClick = { onFolderClick(folder.path) })
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    folder: FolderUiModel,
+    onClick: () -> Unit,
+) {
+    val countText =
+        pluralStringResource(
+            R.plurals.library_album_tracks_count,
+            folder.trackCount,
+            folder.trackCount,
+        )
+    val subtitle = if (folder.path.isNotBlank()) "${folder.path} · $countText" else countText
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = {
+            Surface(
+                modifier = Modifier.size(PLAYLIST_ART_SIZE),
+                shape = RoundedCornerShape(PLAYLIST_ART_RADIUS),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        },
+        headlineContent = {
+            Text(
+                text = folder.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
 }
 
 @Composable

@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.amir.musicplayer.R
 import com.amir.musicplayer.ui.detail.AlbumDetailRoute
 import com.amir.musicplayer.ui.detail.ArtistDetailRoute
+import com.amir.musicplayer.ui.detail.FolderDetailRoute
 import com.amir.musicplayer.ui.equalizer.EqualizerRoute
 import com.amir.musicplayer.ui.library.LibraryRoute
 import com.amir.musicplayer.ui.library.LibraryViewModel
@@ -129,25 +130,23 @@ private fun AppNavGraph(
             LibraryRoute(
                 bottomContentPadding = bottomContentPadding,
                 snackbarHostState = snackbarHostState,
-                onAlbumClick = { albumId -> navController.navigate(AlbumRoute(albumId)) },
-                onArtistClick = { artistId -> navController.navigate(ArtistRoute(artistId)) },
+                onAlbumClick = { navController.navigate(AlbumRoute(it)) },
+                onArtistClick = { navController.navigate(ArtistRoute(it)) },
+                onFolderClick = { navController.navigate(FolderRoute(it)) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
                 onFavoritesClick = { navController.navigate(FavoritesRoute) },
-                onPlaylistClick = { playlistId -> navController.navigate(PlaylistRoute(playlistId)) },
+                onPlaylistClick = { navController.navigate(PlaylistRoute(it)) },
                 viewModel = libraryViewModel,
             )
         }
         composable<AlbumRoute> {
-            AlbumDetailRoute(
-                bottomContentPadding = bottomContentPadding,
-                onBack = navController::popBackStack,
-            )
+            AlbumDetailRoute(bottomContentPadding = bottomContentPadding, onBack = navController::popBackStack)
         }
         composable<ArtistRoute> {
-            ArtistDetailRoute(
-                bottomContentPadding = bottomContentPadding,
-                onBack = navController::popBackStack,
-            )
+            ArtistDetailRoute(bottomContentPadding = bottomContentPadding, onBack = navController::popBackStack)
+        }
+        composable<FolderRoute> {
+            FolderDetailRoute(bottomContentPadding = bottomContentPadding, onBack = navController::popBackStack)
         }
         composable<SettingsRoute> {
             SettingsRoute(
@@ -157,10 +156,7 @@ private fun AppNavGraph(
             )
         }
         composable<PlaylistRoute> {
-            PlaylistDetailRoute(
-                bottomContentPadding = bottomContentPadding,
-                onBack = navController::popBackStack,
-            )
+            PlaylistDetailRoute(bottomContentPadding = bottomContentPadding, onBack = navController::popBackStack)
         }
         composable<FavoritesRoute> {
             FavoritesDetailRoute(
@@ -170,10 +166,7 @@ private fun AppNavGraph(
             )
         }
         composable<EqualizerRoute> {
-            EqualizerRoute(
-                bottomContentPadding = bottomContentPadding,
-                onBack = navController::popBackStack,
-            )
+            EqualizerRoute(bottomContentPadding = bottomContentPadding, onBack = navController::popBackStack)
         }
     }
 }

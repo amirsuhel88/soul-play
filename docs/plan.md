@@ -1292,6 +1292,13 @@ Android Auto browses and plays through a MediaLibraryService, which extends Medi
 
 - **8.2 Edge Cases & Comprehensive Testing:** Write unit tests for Room DAOs, state machines, and LRC parsers. Handle edge cases like corrupted audio files, headset disconnects, missing metadata, and storage permission revocations.
 
+**Phase 9: Playback & Library Enhancements (v1.1.0)**
+
+- **9.1 Sleep Timer:** Service-owned sleep timer in `PlaybackService` supporting presets, custom minute entry, and "End of current track" with a 5-second volume fade-out before pausing, exposed to the Now Playing UI over `MediaSession`.
+- **9.2 Playback Speed & Pitch:** Media3 `PlaybackParameters` speed (`0.5x–2.0x`) and pitch (`0.5x–2.0x`) controls persisted in DataStore and surfaced in Now Playing and Settings.
+- **9.3 Configurable Crossfade Transitions:** Single-player fade-out/fade-in transition envelope (`0–12 s`, `0 = Gapless`) persisted in DataStore and coordinated with the sleep-timer volume scalar while keeping `CastPlayer` and `audioSessionId` DSP unified.
+- **9.4 Folder Browser:** Room v4 schema (`MIGRATION_3_4` adding `folderPath` and `folderName` to `TrackEntity`), MediaStore `RELATIVE_PATH` (API 29+) / `DATA` parent extraction (API 26–28), Folders library view + `FolderDetailScreen`, and Android Auto browse node.
+
 **4. Architectural Scope & Target Decision**
 
 Before proceeding into Phase 1 code, select the target application scope:

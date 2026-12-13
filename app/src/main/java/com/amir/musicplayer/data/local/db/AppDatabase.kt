@@ -28,7 +28,7 @@ import com.amir.musicplayer.data.local.db.entity.TrackLyricsEntity
         PlaylistTrackCrossRef::class,
         TrackLyricsEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

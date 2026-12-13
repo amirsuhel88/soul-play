@@ -3,6 +3,7 @@ package com.amir.musicplayer.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -37,6 +38,9 @@ interface PlayerSessionCallbacks {
         shuffleEnabled: Boolean,
         originalTrackIds: List<Long>,
     ) = Unit
+
+    /** Invoked when [PlaybackService] updates the active sleep timer state. */
+    fun onSleepTimerChanged(state: SleepTimerState) = Unit
 }
 
 /**
@@ -50,6 +54,15 @@ interface MediaPlayerConnector {
         shuffleEnabled: Boolean,
         originalTrackIds: List<Long>,
     ) = Unit
+
+    /** Schedules a countdown sleep timer for [durationMs] in [PlaybackService]. */
+    fun setSleepTimerCountdown(durationMs: Long) = Unit
+
+    /** Schedules an end-of-track sleep timer in [PlaybackService]. */
+    fun setSleepTimerEndOfTrack() = Unit
+
+    /** Cancels any active sleep timer in [PlaybackService]. */
+    fun cancelSleepTimer() = Unit
 }
 
 /**
@@ -82,6 +95,12 @@ class AndroidMediaControllerConnector
                         val (shuffleEnabled, originalIds) =
                             PlaybackSessionCommands.parseQueueMetadataBundle(extras)
                         callbacks.onQueueMetadataUpdated(shuffleEnabled, originalIds)
+                        callbacks.onSleepTimerChanged(
+                            PlaybackSessionCommands.parseSleepTimerBundle(
+                                bundle = extras,
+                                nowElapsedMs = SystemClock.elapsedRealtime(),
+                            ),
+                        )
                     }
 
                     override fun onCustomCommand(
@@ -122,6 +141,12 @@ class AndroidMediaControllerConnector
             if (shuffleEnabled || originalIds.isNotEmpty()) {
                 callbacks.onQueueMetadataUpdated(shuffleEnabled, originalIds)
             }
+            callbacks.onSleepTimerChanged(
+                PlaybackSessionCommands.parseSleepTimerBundle(
+                    bundle = controller.sessionExtras,
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                ),
+            )
             return controller
         }
 
@@ -133,6 +158,41 @@ class AndroidMediaControllerConnector
             controller.sendCustomCommand(
                 PlaybackSessionCommands.SYNC_QUEUE_METADATA_COMMAND,
                 PlaybackSessionCommands.buildQueueMetadataBundle(shuffleEnabled, originalTrackIds),
+            )
+        }
+
+        override fun setSleepTimerCountdown(durationMs: Long) {
+            val controller = activeController ?: return
+            controller.sendCustomCommand(
+                PlaybackSessionCommands.SET_SLEEP_TIMER_COMMAND,
+                Bundle().apply {
+                    putInt(
+                        PlaybackSessionCommands.EXTRA_SLEEP_TIMER_MODE,
+                        PlaybackSessionCommands.SLEEP_MODE_COUNTDOWN,
+                    )
+                    putLong(PlaybackSessionCommands.EXTRA_SLEEP_TIMER_TOTAL_MS, durationMs)
+                },
+            )
+        }
+
+        override fun setSleepTimerEndOfTrack() {
+            val controller = activeController ?: return
+            controller.sendCustomCommand(
+                PlaybackSessionCommands.SET_SLEEP_TIMER_COMMAND,
+                Bundle().apply {
+                    putInt(
+                        PlaybackSessionCommands.EXTRA_SLEEP_TIMER_MODE,
+                        PlaybackSessionCommands.SLEEP_MODE_END_OF_TRACK,
+                    )
+                },
+            )
+        }
+
+        override fun cancelSleepTimer() {
+            val controller = activeController ?: return
+            controller.sendCustomCommand(
+                PlaybackSessionCommands.CANCEL_SLEEP_TIMER_COMMAND,
+                Bundle.EMPTY,
             )
         }
     }

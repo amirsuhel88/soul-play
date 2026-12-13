@@ -22,6 +22,8 @@ data class RawMediaStoreRow(
     val dateAddedSec: Long,
     val dateModifiedSec: Long,
     val displayName: String?,
+    val rawRelativePath: String? = null,
+    val rawDataPath: String? = null,
 )
 
 /**
@@ -32,10 +34,13 @@ object AudioCursorMapper {
     private const val DEFAULT_ARTIST = "Unknown Artist"
     private const val DEFAULT_ALBUM = "Unknown Album"
     private const val DEFAULT_TITLE = "Unknown Track"
+    private const val DEFAULT_FOLDER_NAME = "Internal Storage"
     private const val DEFAULT_MIME_TYPE = "audio/*"
     private const val OGG_MIME_TYPE = "application/ogg"
     private const val TRACK_DISC_DIVISOR = 1_000
     private const val DEFAULT_DISC_NUMBER = 1
+    private val EMULATED_STORAGE_PREFIX_REGEX = Regex("^storage/emulated/\\d+/")
+    private val SDCARD_PREFIX_REGEX = Regex("^sdcard/")
 
     /**
      * Maps [row] to a [TrackEntity], or returns `null` if the row is corrupt,
@@ -46,6 +51,7 @@ object AudioCursorMapper {
         minDurationMs: Long,
         unknownArtistLabel: String = DEFAULT_ARTIST,
         unknownAlbumLabel: String = DEFAULT_ALBUM,
+        defaultFolderLabel: String = DEFAULT_FOLDER_NAME,
     ): TrackEntity? {
         val duration = row.durationMs ?: 0L
         val normalizedMime = row.mimeType?.trim().orEmpty()
@@ -74,6 +80,12 @@ object AudioCursorMapper {
                 rawTrack = row.rawTrack,
                 rawDisc = row.rawDisc,
             )
+        val (folderPath, folderName) =
+            resolveFolder(
+                rawRelativePath = row.rawRelativePath,
+                rawDataPath = row.rawDataPath,
+                defaultFolderLabel = defaultFolderLabel,
+            )
 
         return TrackEntity(
             id = row.id,
@@ -91,7 +103,35 @@ object AudioCursorMapper {
             sizeBytes = row.sizeBytes.coerceAtLeast(0L),
             dateAddedSec = row.dateAddedSec.coerceAtLeast(0L),
             dateModifiedSec = row.dateModifiedSec.coerceAtLeast(0L),
+            folderPath = folderPath,
+            folderName = folderName,
         )
+    }
+
+    /** Resolves `(folderPath, folderName)` from scoped `RELATIVE_PATH` or legacy `DATA` path. */
+    fun resolveFolder(
+        rawRelativePath: String?,
+        rawDataPath: String?,
+        defaultFolderLabel: String = DEFAULT_FOLDER_NAME,
+    ): Pair<String, String> {
+        val fromRelative =
+            rawRelativePath
+                ?.replace('\\', '/')
+                ?.trim()
+                ?.trim('/')
+                ?.takeIf { it.isNotEmpty() }
+        val normalizedPath =
+            fromRelative ?: rawDataPath
+                ?.replace('\\', '/')
+                ?.substringBeforeLast('/', missingDelimiterValue = "")
+                ?.trim()
+                ?.trim('/')
+                ?.replace(EMULATED_STORAGE_PREFIX_REGEX, "")
+                ?.replace(SDCARD_PREFIX_REGEX, "")
+                ?.trim('/')
+                .orEmpty()
+        val folderName = normalizedPath.substringAfterLast('/').ifBlank { defaultFolderLabel }
+        return normalizedPath to folderName
     }
 
     /**

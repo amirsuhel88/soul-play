@@ -327,4 +327,60 @@ class MediaControllerPlayerControllerTest {
                 controllerScope.cancel()
             }
         }
+
+    @Test
+    fun `forwards sleep timer commands and updates playback speed and pitch parameters`() =
+        runTest {
+            val controllerScope = TestScope(StandardTestDispatcher(testScheduler))
+            try {
+                val fake = FakeJvmPlayer()
+                var requestedCountdownMs: Long? = null
+                var requestedEndOfTrack = false
+                var cancelled = false
+                lateinit var capturedCallbacks: PlayerSessionCallbacks
+                val connector =
+                    object : MediaPlayerConnector {
+                        override suspend fun connect(callbacks: PlayerSessionCallbacks): Player {
+                            capturedCallbacks = callbacks
+                            return fake.player
+                        }
+
+                        override fun setSleepTimerCountdown(durationMs: Long) {
+                            requestedCountdownMs = durationMs
+                        }
+
+                        override fun setSleepTimerEndOfTrack() {
+                            requestedEndOfTrack = true
+                        }
+
+                        override fun cancelSleepTimer() {
+                            cancelled = true
+                        }
+                    }
+                val controller = MediaControllerPlayerController(connector, controllerScope)
+                runCurrent()
+
+                controller.setSleepTimer(SleepTimerTarget.Countdown(600_000L))
+                runCurrent()
+                assertEquals(600_000L, requestedCountdownMs)
+
+                controller.setSleepTimer(SleepTimerTarget.EndOfTrack)
+                runCurrent()
+                assertEquals(true, requestedEndOfTrack)
+
+                capturedCallbacks.onSleepTimerChanged(SleepTimerState.EndOfTrack)
+                assertEquals(SleepTimerState.EndOfTrack, controller.sleepTimerState.value)
+
+                controller.setSleepTimer(SleepTimerTarget.Off)
+                runCurrent()
+                assertEquals(true, cancelled)
+
+                controller.setPlaybackParameters(speed = 1.75f, pitch = 0.85f)
+                runCurrent()
+                assertEquals(1.75f, controller.state.value.playbackSpeed, 0.001f)
+                assertEquals(0.85f, controller.state.value.playbackPitch, 0.001f)
+            } finally {
+                controllerScope.cancel()
+            }
+        }
 }

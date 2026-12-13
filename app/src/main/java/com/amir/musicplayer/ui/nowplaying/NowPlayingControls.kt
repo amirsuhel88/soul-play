@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -394,42 +396,77 @@ internal fun NowPlayingSecondaryActions(
     onLyricsClick: () -> Unit,
     onEqualizerClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isSleepTimerActive: Boolean = false,
+    isSpeedModified: Boolean = false,
+    onSleepTimerClick: () -> Unit = {},
+    onSpeedClick: () -> Unit = {},
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleFavorite, enabled = interactive) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription =
-                    stringResource(
-                        if (isFavorite) R.string.library_favorite_remove_cd else R.string.library_favorite_add_cd,
-                        trackTitle,
-                    ),
-                tint =
-                    if (isFavorite) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
-        IconButton(onClick = onLyricsClick, enabled = interactive) {
-            Icon(
-                imageVector = Icons.Rounded.Lyrics,
-                contentDescription = stringResource(R.string.now_playing_lyrics_cd),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onEqualizerClick, enabled = interactive) {
-            Icon(
-                imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = stringResource(R.string.now_playing_equalizer_cd),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SecondaryActionButton(
+            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription =
+                stringResource(
+                    if (isFavorite) R.string.library_favorite_remove_cd else R.string.library_favorite_add_cd,
+                    trackTitle,
+                ),
+            highlighted = isFavorite,
+            enabled = interactive,
+            onClick = onToggleFavorite,
+        )
+        SecondaryActionButton(
+            icon = Icons.Rounded.Lyrics,
+            contentDescription = stringResource(R.string.now_playing_lyrics_cd),
+            highlighted = false,
+            enabled = interactive,
+            onClick = onLyricsClick,
+        )
+        SecondaryActionButton(
+            icon = Icons.Rounded.Bedtime,
+            contentDescription = stringResource(R.string.now_playing_sleep_timer_cd),
+            highlighted = isSleepTimerActive,
+            enabled = interactive,
+            onClick = onSleepTimerClick,
+        )
+        SecondaryActionButton(
+            icon = Icons.Rounded.Speed,
+            contentDescription = stringResource(R.string.now_playing_speed_cd),
+            highlighted = isSpeedModified,
+            enabled = interactive,
+            onClick = onSpeedClick,
+        )
+        SecondaryActionButton(
+            icon = Icons.Rounded.GraphicEq,
+            contentDescription = stringResource(R.string.now_playing_equalizer_cd),
+            highlighted = false,
+            enabled = interactive,
+            onClick = onEqualizerClick,
+        )
+    }
+}
+
+@Composable
+private fun SecondaryActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    highlighted: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint =
+                if (highlighted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }
 

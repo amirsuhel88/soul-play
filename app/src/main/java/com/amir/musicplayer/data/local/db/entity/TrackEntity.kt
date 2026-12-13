@@ -1,5 +1,6 @@
 package com.amir.musicplayer.data.local.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -16,6 +17,7 @@ import androidx.room.PrimaryKey
         Index("title"),
         Index("dateModifiedSec"),
         Index("lastSeenScanId"),
+        Index("folderPath"),
     ],
 )
 data class TrackEntity(
@@ -35,4 +37,6 @@ data class TrackEntity(
     val dateAddedSec: Long,
     val dateModifiedSec: Long,
     val lastSeenScanId: Long = 0L,
+    @ColumnInfo(defaultValue = "") val folderPath: String = "",
+    @ColumnInfo(defaultValue = "") val folderName: String = "",
 )

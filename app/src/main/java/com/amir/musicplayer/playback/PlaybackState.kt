@@ -17,6 +17,8 @@ data class PlaybackState(
     val shuffleEnabled: Boolean = false,
     val canSkipNext: Boolean = false,
     val canSkipPrevious: Boolean = false,
+    val playbackSpeed: Float = TransitionFadeEngine.DEFAULT_PLAYBACK_SPEED,
+    val playbackPitch: Float = TransitionFadeEngine.DEFAULT_PLAYBACK_PITCH,
     val error: PlaybackError? = null,
 ) {
     /** Coarse lifecycle state of the underlying Media3 player. */

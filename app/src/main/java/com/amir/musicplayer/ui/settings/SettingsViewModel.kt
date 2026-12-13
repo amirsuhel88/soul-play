@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.amir.musicplayer.domain.model.ThemeMode
 import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
+import com.amir.musicplayer.domain.repository.PlaybackTuningRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +26,7 @@ data class SettingsUiState(
     val themeOnlyOnNowPlaying: Boolean = false,
     val forceDarkNowPlaying: Boolean = false,
     val audioOffloadEnabled: Boolean = true,
+    val crossfadeSeconds: Int = 0,
     val minDurationSeconds: Int = 30,
     val visualizerEnabled: Boolean = true,
     val onlineLyricsEnabled: Boolean = false,
@@ -39,6 +41,7 @@ class SettingsViewModel
     constructor(
         private val settingsRepository: SettingsRepository,
         private val lyricsPreferencesRepository: LyricsPreferencesRepository,
+        private val playbackTuningRepository: PlaybackTuningRepository,
         private val rescanLibrary: RescanLibraryUseCase,
     ) : ViewModel() {
         val uiState: StateFlow<SettingsUiState> =
@@ -50,16 +53,22 @@ class SettingsViewModel
                 ) { mode, onlyNowPlaying, forceDark ->
                     Triple(mode, onlyNowPlaying, forceDark)
                 },
-                settingsRepository.observeAudioOffloadEnabled(),
+                combine(
+                    settingsRepository.observeAudioOffloadEnabled(),
+                    playbackTuningRepository.observePlaybackTuning(),
+                ) { offload, tuning ->
+                    offload to tuning.crossfadeSeconds
+                },
                 settingsRepository.observeMinDurationMs(),
                 settingsRepository.observeVisualizerEnabled(),
                 lyricsPreferencesRepository.observeOnlineLyricsEnabled(),
-            ) { (mode, onlyNowPlaying, forceDark), offload, minDurationMs, visualizer, onlineLyrics ->
+            ) { (mode, onlyNowPlaying, forceDark), (offload, crossfade), minDurationMs, visualizer, onlineLyrics ->
                 SettingsUiState(
                     themeMode = mode,
                     themeOnlyOnNowPlaying = onlyNowPlaying,
                     forceDarkNowPlaying = forceDark,
                     audioOffloadEnabled = offload,
+                    crossfadeSeconds = crossfade,
                     minDurationSeconds = (minDurationMs / MILLIS_PER_SECOND).toInt(),
                     visualizerEnabled = visualizer,
                     onlineLyricsEnabled = onlineLyrics,
@@ -84,6 +93,10 @@ class SettingsViewModel
 
         fun onAudioOffloadChanged(enabled: Boolean) {
             viewModelScope.launch { settingsRepository.setAudioOffloadEnabled(enabled) }
+        }
+
+        fun onCrossfadeSecondsChanged(seconds: Int) {
+            viewModelScope.launch { playbackTuningRepository.setCrossfadeSeconds(seconds) }
         }
 
         fun onMinDurationSecondsSelected(seconds: Int) {

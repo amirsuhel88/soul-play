@@ -25,4 +25,6 @@ fun TrackWithFavorite.toDomain(): Track =
         dateModifiedSec = track.dateModifiedSec,
         albumArtUri = "$LEGACY_ALBUM_ART_URI_PREFIX${track.albumId}",
         isFavorite = isFavorite,
+        folderPath = track.folderPath,
+        folderName = track.folderName,
     )

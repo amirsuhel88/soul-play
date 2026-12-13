@@ -1,5 +1,7 @@
 package com.amir.musicplayer.playback
 
+import android.os.SystemClock
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import com.amir.musicplayer.di.MainApplicationScope
 import com.amir.musicplayer.domain.model.Track
@@ -20,6 +22,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val POSITION_TICK_MS = 250L
+private const val SLEEP_TIMER_TICK_MS = 1_000L
 private const val RECONNECT_DELAY_MS = 500L
 
 /**
@@ -40,16 +43,19 @@ class MediaControllerPlayerController
         private val _currentTrack = MutableStateFlow<Track?>(null)
         private val _queue = MutableStateFlow<List<Track>>(emptyList())
         private val _errors = Channel<PlaybackError>(Channel.BUFFERED)
+        private val _sleepTimerState = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
 
         override val state: StateFlow<PlaybackState> = _state.asStateFlow()
         override val position: StateFlow<PositionState> = _position.asStateFlow()
         override val currentTrack: StateFlow<Track?> = _currentTrack.asStateFlow()
         override val queue: StateFlow<List<Track>> = _queue.asStateFlow()
         override val errors: Flow<PlaybackError> = _errors.receiveAsFlow()
+        override val sleepTimerState: StateFlow<SleepTimerState> = _sleepTimerState.asStateFlow()
 
         private var player: Player? = null
         private var connectJob: Job? = null
         private var tickJob: Job? = null
+        private var sleepTimerTickJob: Job? = null
         private var pendingAction: ((Player) -> Unit)? = null
         private var activeError: PlaybackError? = null
         private var isApplyingQueueMutation: Boolean = false
@@ -97,6 +103,10 @@ class MediaControllerPlayerController
                     )
                     _queue.value = activeTracks
                     publishAll(activePlayer)
+                }
+
+                override fun onSleepTimerChanged(state: SleepTimerState) {
+                    applySleepTimerState(state)
                 }
             }
 
@@ -358,6 +368,50 @@ class MediaControllerPlayerController
                     }
                     publishAll(p)
                 }
+            }
+        }
+
+        override fun setSleepTimer(target: SleepTimerTarget) {
+            when (target) {
+                is SleepTimerTarget.Countdown -> {
+                    if (target.durationMs > 0L) {
+                        dispatchOrQueue { connector.setSleepTimerCountdown(target.durationMs) }
+                    }
+                }
+                SleepTimerTarget.EndOfTrack -> dispatchOrQueue { connector.setSleepTimerEndOfTrack() }
+                SleepTimerTarget.Off -> dispatchOrQueue { connector.cancelSleepTimer() }
+            }
+        }
+
+        override fun setPlaybackParameters(
+            speed: Float,
+            pitch: Float,
+        ) {
+            val safeSpeed = TransitionFadeEngine.clampPlaybackSpeed(speed)
+            val safePitch = TransitionFadeEngine.clampPlaybackPitch(pitch)
+            dispatchOrQueue { p ->
+                p.playbackParameters = PlaybackParameters(safeSpeed, safePitch)
+                publishAll(p)
+            }
+        }
+
+        private fun applySleepTimerState(state: SleepTimerState) {
+            sleepTimerTickJob?.cancel()
+            sleepTimerTickJob = null
+            _sleepTimerState.value = state
+            if (state is SleepTimerState.Countdown) {
+                sleepTimerTickJob =
+                    scope.launch {
+                        while (isActive) {
+                            delay(SLEEP_TIMER_TICK_MS)
+                            val remaining = (state.endAtElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                            if (remaining <= 0L) {
+                                _sleepTimerState.value = SleepTimerState.Off
+                                break
+                            }
+                            _sleepTimerState.value = state.copy(remainingMs = remaining)
+                        }
+                    }
             }
         }
 

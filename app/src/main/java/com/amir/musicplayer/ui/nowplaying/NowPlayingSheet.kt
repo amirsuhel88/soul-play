@@ -60,6 +60,9 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
+import com.amir.musicplayer.playback.SleepTimerState
+import com.amir.musicplayer.playback.SleepTimerTarget
+import com.amir.musicplayer.playback.TransitionFadeEngine
 import com.amir.musicplayer.ui.navigation.AppLayout
 import com.amir.musicplayer.ui.navigation.rememberAppLayout
 import com.amir.musicplayer.ui.visualizer.AudioWaveformVisualizer
@@ -96,6 +99,8 @@ internal class NowPlayingActions(
     val readSpectrumBands: (FloatArray) -> Boolean,
     val onOpenSettings: () -> Unit,
     val onOpenEqualizer: () -> Unit,
+    val onOpenSleepTimer: () -> Unit,
+    val onOpenSpeedDialog: () -> Unit,
     val onShowPlaceholderMessage: (Int) -> Unit,
 )
 
@@ -118,60 +123,111 @@ fun NowPlayingSheet(
     if (!ui.hasTrack) return
 
     val appLayout = rememberAppLayout()
-    val density = LocalDensity.current
     var wasExpanded by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+
+    NowPlayingDialogsHost(
+        ui = ui,
+        showSleepTimerDialog = showSleepTimerDialog,
+        showSpeedDialog = showSpeedDialog,
+        onSetSleepTimer = viewModel::onSetSleepTimer,
+        onSetPlaybackParameters = viewModel::onSetPlaybackParameters,
+        onDismissSleepTimer = { showSleepTimerDialog = false },
+        onDismissSpeed = { showSpeedDialog = false },
+    )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val heightPx = with(density) { maxHeight.toPx() }
-        val miniPx = with(density) { MINI_PLAYER_HEIGHT.toPx() }
-        val navBarPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-        val collapsedOffset = (heightPx - miniPx - navBarPx).coerceAtLeast(1f)
-        val state =
-            rememberSheetDraggableState(wasExpanded = wasExpanded, collapsedOffset = collapsedOffset) {
-                wasExpanded = it
-            }
-        val flingBehavior = rememberSheetFlingBehavior(state)
-        val nestedScroll =
-            remember(state) { createSheetNestedScrollConnection(state) }
-        val fraction by remember(collapsedOffset) {
-            derivedStateOf {
-                val offset = state.offset.takeUnless { it.isNaN() } ?: collapsedOffset
-                (1f - offset / collapsedOffset).coerceIn(0f, 1f)
-            }
-        }
-        val actions =
-            rememberNowPlayingActions(
-                state = state,
-                viewModel = viewModel,
-                onOpenSettings = onOpenSettings,
-                onOpenEqualizer = onOpenEqualizer,
-                onShowPlaceholderMessage = onShowPlaceholderMessage,
-            )
-
-        BackHandler(enabled = state.currentValue == SheetValue.Expanded, onBack = actions.onCollapse)
-        SheetStatusBarAppearance(fractionProvider = { fraction })
-
-        LaunchedEffect(openNowPlayingSignal) {
-            if (openNowPlayingSignal > 0) {
-                animateSheetTo(state, SheetValue.Expanded)
-                onOpenNowPlayingHandled()
-            }
-        }
-
-        NowPlayingSheetSurface(
-            state = state,
+        NowPlayingSheetContainer(
             ui = ui,
             lyricsState = lyricsState,
-            seekFlow = viewModel.seek,
+            viewModel = viewModel,
             appLayout = appLayout,
-            collapsedOffset = collapsedOffset,
             sheetHeight = maxHeight,
-            flingBehavior = flingBehavior,
-            nestedScrollConnection = nestedScroll,
-            fractionProvider = { fraction },
-            actions = actions,
+            wasExpanded = wasExpanded,
+            onExpandedChange = { wasExpanded = it },
+            openNowPlayingSignal = openNowPlayingSignal,
+            onOpenNowPlayingHandled = onOpenNowPlayingHandled,
+            onOpenSettings = onOpenSettings,
+            onOpenEqualizer = onOpenEqualizer,
+            onOpenSleepTimer = { showSleepTimerDialog = true },
+            onOpenSpeedDialog = { showSpeedDialog = true },
+            onShowPlaceholderMessage = onShowPlaceholderMessage,
         )
     }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun NowPlayingSheetContainer(
+    ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
+    viewModel: NowPlayingViewModel,
+    appLayout: AppLayout,
+    sheetHeight: Dp,
+    wasExpanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    openNowPlayingSignal: Int,
+    onOpenNowPlayingHandled: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenSpeedDialog: () -> Unit,
+    onShowPlaceholderMessage: (Int) -> Unit,
+) {
+    val density = LocalDensity.current
+    val heightPx = with(density) { sheetHeight.toPx() }
+    val miniPx = with(density) { MINI_PLAYER_HEIGHT.toPx() }
+    val navBarPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val collapsedOffset = (heightPx - miniPx - navBarPx).coerceAtLeast(1f)
+    val state =
+        rememberSheetDraggableState(
+            wasExpanded = wasExpanded,
+            collapsedOffset = collapsedOffset,
+            onSettledExpandedChanged = onExpandedChange,
+        )
+    val flingBehavior = rememberSheetFlingBehavior(state)
+    val nestedScroll = remember(state) { createSheetNestedScrollConnection(state) }
+    val fraction by remember(collapsedOffset) {
+        derivedStateOf {
+            val offset = state.offset.takeUnless { it.isNaN() } ?: collapsedOffset
+            (1f - offset / collapsedOffset).coerceIn(0f, 1f)
+        }
+    }
+    val actions =
+        rememberNowPlayingActions(
+            state = state,
+            viewModel = viewModel,
+            onOpenSettings = onOpenSettings,
+            onOpenEqualizer = onOpenEqualizer,
+            onOpenSleepTimer = onOpenSleepTimer,
+            onOpenSpeedDialog = onOpenSpeedDialog,
+            onShowPlaceholderMessage = onShowPlaceholderMessage,
+        )
+
+    BackHandler(enabled = state.currentValue == SheetValue.Expanded, onBack = actions.onCollapse)
+    SheetStatusBarAppearance(fractionProvider = { fraction })
+
+    LaunchedEffect(openNowPlayingSignal) {
+        if (openNowPlayingSignal > 0) {
+            animateSheetTo(state, SheetValue.Expanded)
+            onOpenNowPlayingHandled()
+        }
+    }
+
+    NowPlayingSheetSurface(
+        state = state,
+        ui = ui,
+        lyricsState = lyricsState,
+        seekFlow = viewModel.seek,
+        appLayout = appLayout,
+        collapsedOffset = collapsedOffset,
+        sheetHeight = sheetHeight,
+        flingBehavior = flingBehavior,
+        nestedScrollConnection = nestedScroll,
+        fractionProvider = { fraction },
+        actions = actions,
+    )
 }
 
 @Composable
@@ -180,6 +236,8 @@ private fun rememberNowPlayingActions(
     viewModel: NowPlayingViewModel,
     onOpenSettings: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenSpeedDialog: () -> Unit,
     onShowPlaceholderMessage: (Int) -> Unit,
 ): NowPlayingActions {
     val scope = rememberCoroutineScope()
@@ -210,6 +268,8 @@ private fun rememberNowPlayingActions(
             scope.launch { animateSheetTo(state, SheetValue.Collapsed) }
             onOpenEqualizer()
         },
+        onOpenSleepTimer = onOpenSleepTimer,
+        onOpenSpeedDialog = onOpenSpeedDialog,
         onShowPlaceholderMessage = onShowPlaceholderMessage,
     )
 }
@@ -629,12 +689,19 @@ private fun ExpandedControlsColumn(
             onNext = actions.onNext,
             onCycleRepeatMode = actions.onCycleRepeatMode,
         )
+        val isSpeedModified =
+            ui.playbackSpeed != TransitionFadeEngine.DEFAULT_PLAYBACK_SPEED ||
+                ui.playbackPitch != TransitionFadeEngine.DEFAULT_PLAYBACK_PITCH
         NowPlayingSecondaryActions(
             isFavorite = ui.isFavorite,
             trackTitle = ui.title,
             interactive = interactive,
+            isSleepTimerActive = ui.sleepTimerState != SleepTimerState.Off,
+            isSpeedModified = isSpeedModified,
             onToggleFavorite = actions.onToggleFavorite,
             onLyricsClick = onToggleLyrics,
+            onSleepTimerClick = actions.onOpenSleepTimer,
+            onSpeedClick = actions.onOpenSpeedDialog,
             onEqualizerClick = actions.onOpenEqualizer,
         )
     }
@@ -669,3 +736,30 @@ private tailrec fun Context.findWindow(): android.view.Window? =
         is ContextWrapper -> baseContext.findWindow()
         else -> null
     }
+
+@Composable
+private fun NowPlayingDialogsHost(
+    ui: NowPlayingUiState,
+    showSleepTimerDialog: Boolean,
+    showSpeedDialog: Boolean,
+    onSetSleepTimer: (SleepTimerTarget) -> Unit,
+    onSetPlaybackParameters: (Float, Float) -> Unit,
+    onDismissSleepTimer: () -> Unit,
+    onDismissSpeed: () -> Unit,
+) {
+    if (showSleepTimerDialog) {
+        SleepTimerDialog(
+            sleepTimerState = ui.sleepTimerState,
+            onSelectTarget = onSetSleepTimer,
+            onDismiss = onDismissSleepTimer,
+        )
+    }
+    if (showSpeedDialog) {
+        PlaybackSpeedDialog(
+            currentSpeed = ui.playbackSpeed,
+            currentPitch = ui.playbackPitch,
+            onApplyParameters = onSetPlaybackParameters,
+            onDismiss = onDismissSpeed,
+        )
+    }
+}

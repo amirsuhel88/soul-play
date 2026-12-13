@@ -6,6 +6,9 @@ import com.amir.musicplayer.playback.PlaybackState
 import com.amir.musicplayer.playback.PlayerController
 import com.amir.musicplayer.playback.PositionState
 import com.amir.musicplayer.playback.RepeatMode
+import com.amir.musicplayer.playback.SleepTimerState
+import com.amir.musicplayer.playback.SleepTimerTarget
+import com.amir.musicplayer.playback.TransitionFadeEngine
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +21,7 @@ class FakePlayerController : PlayerController {
     val positionFlow = MutableStateFlow(PositionState())
     val currentTrackFlow = MutableStateFlow<Track?>(null)
     val queueFlow = MutableStateFlow<List<Track>>(emptyList())
+    val sleepTimerStateFlow = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
     private val errorChannel = Channel<PlaybackError>(Channel.BUFFERED)
 
     override val state: StateFlow<PlaybackState> = stateFlow.asStateFlow()
@@ -25,6 +29,7 @@ class FakePlayerController : PlayerController {
     override val currentTrack: StateFlow<Track?> = currentTrackFlow.asStateFlow()
     override val queue: StateFlow<List<Track>> = queueFlow.asStateFlow()
     override val errors: Flow<PlaybackError> = errorChannel.receiveAsFlow()
+    override val sleepTimerState: StateFlow<SleepTimerState> = sleepTimerStateFlow.asStateFlow()
 
     var lastPlayTracks: List<Track>? = null
         private set
@@ -55,6 +60,12 @@ class FakePlayerController : PlayerController {
     var reshuffleCalls: Int = 0
         private set
     var lastSelectedQueueIndex: Int? = null
+        private set
+    var lastSleepTimerDurationMs: Long? = null
+        private set
+    var cancelSleepTimerCalls: Int = 0
+        private set
+    var lastPlaybackParameters: Pair<Float, Float>? = null
         private set
 
     fun emitError(error: PlaybackError) {
@@ -173,5 +184,40 @@ class FakePlayerController : PlayerController {
             currentTrackFlow.value = current[index]
             stateFlow.value = stateFlow.value.copy(currentIndex = index)
         }
+    }
+
+    override fun setSleepTimer(target: SleepTimerTarget) {
+        when (target) {
+            is SleepTimerTarget.Countdown -> {
+                lastSleepTimerDurationMs = target.durationMs
+                sleepTimerStateFlow.value =
+                    SleepTimerState.Countdown(
+                        remainingMs = target.durationMs,
+                        totalMs = target.durationMs,
+                        endAtElapsedMs = target.durationMs,
+                    )
+            }
+            SleepTimerTarget.EndOfTrack -> {
+                sleepTimerStateFlow.value = SleepTimerState.EndOfTrack
+            }
+            SleepTimerTarget.Off -> {
+                cancelSleepTimerCalls += 1
+                sleepTimerStateFlow.value = SleepTimerState.Off
+            }
+        }
+    }
+
+    override fun setPlaybackParameters(
+        speed: Float,
+        pitch: Float,
+    ) {
+        val safeSpeed = TransitionFadeEngine.clampPlaybackSpeed(speed)
+        val safePitch = TransitionFadeEngine.clampPlaybackPitch(pitch)
+        lastPlaybackParameters = safeSpeed to safePitch
+        stateFlow.value =
+            stateFlow.value.copy(
+                playbackSpeed = safeSpeed,
+                playbackPitch = safePitch,
+            )
     }
 }

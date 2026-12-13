@@ -40,6 +40,7 @@ class MediaStoreAudioSource
 
                 val unknownArtistLabel = context.getString(R.string.unknown_artist)
                 val unknownAlbumLabel = context.getString(R.string.unknown_album)
+                val defaultFolderLabel = context.getString(R.string.folder_internal_storage)
 
                 val results = ArrayList<TrackEntity>()
                 context.contentResolver
@@ -71,6 +72,8 @@ class MediaStoreAudioSource
                                     dateAddedSec = cursor.getLong(idx.dateAdded),
                                     dateModifiedSec = cursor.getLong(idx.dateModified),
                                     displayName = cursor.readStringOrNull(idx.displayName),
+                                    rawRelativePath = idx.relativePath?.let { cursor.readStringOrNull(it) },
+                                    rawDataPath = idx.dataPath?.let { cursor.readStringOrNull(it) },
                                 )
                             AudioCursorMapper
                                 .mapRow(
@@ -78,6 +81,7 @@ class MediaStoreAudioSource
                                     minDurationMs = minDurationMs,
                                     unknownArtistLabel = unknownArtistLabel,
                                     unknownAlbumLabel = unknownAlbumLabel,
+                                    defaultFolderLabel = defaultFolderLabel,
                                 )?.let(results::add)
                         }
                     }
@@ -105,6 +109,12 @@ class MediaStoreAudioSource
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 base += MediaStore.Audio.Media.DISC_NUMBER
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                base += MediaStore.Audio.Media.RELATIVE_PATH
+            } else {
+                @Suppress("DEPRECATION")
+                base += MediaStore.Audio.Media.DATA
+            }
             return base.toTypedArray()
         }
 
@@ -124,12 +134,28 @@ class MediaStoreAudioSource
             val dateModified: Int,
             val displayName: Int,
             val discNumber: Int?,
+            val relativePath: Int?,
+            val dataPath: Int?,
         ) {
             companion object {
                 fun from(cursor: Cursor): ColumnIndices {
                     val discIdx =
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             cursor.getColumnIndex(MediaStore.Audio.Media.DISC_NUMBER).takeIf { it >= 0 }
+                        } else {
+                            null
+                        }
+                    val relIdx =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH).takeIf { it >= 0 }
+                        } else {
+                            null
+                        }
+
+                    @Suppress("DEPRECATION")
+                    val dataIdx =
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            cursor.getColumnIndex(MediaStore.Audio.Media.DATA).takeIf { it >= 0 }
                         } else {
                             null
                         }
@@ -149,6 +175,8 @@ class MediaStoreAudioSource
                         dateModified = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED),
                         displayName = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME),
                         discNumber = discIdx,
+                        relativePath = relIdx,
+                        dataPath = dataIdx,
                     )
                 }
             }
