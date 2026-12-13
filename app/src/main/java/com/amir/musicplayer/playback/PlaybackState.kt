@@ -52,6 +52,9 @@ sealed interface PlaybackError {
         val trackId: Long?,
     ) : PlaybackError
 
+    /** Playback stopped because runtime audio storage permission was revoked. */
+    data object PermissionDenied : PlaybackError
+
     /** Playback stopped after exhausting consecutive error recovery attempts. */
     data object Generic : PlaybackError
 }

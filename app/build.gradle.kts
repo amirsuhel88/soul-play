@@ -21,9 +21,38 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val releaseStorePath =
+        providers
+            .gradleProperty("RELEASE_STORE_FILE")
+            .orElse(providers.environmentVariable("RELEASE_STORE_FILE"))
+            .orNull
+
+    signingConfigs {
+        if (!releaseStorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseStorePath)
+                storePassword =
+                    providers
+                        .gradleProperty("RELEASE_STORE_PASSWORD")
+                        .orElse(providers.environmentVariable("RELEASE_STORE_PASSWORD"))
+                        .orNull
+                keyAlias =
+                    providers
+                        .gradleProperty("RELEASE_KEY_ALIAS")
+                        .orElse(providers.environmentVariable("RELEASE_KEY_ALIAS"))
+                        .orNull
+                keyPassword =
+                    providers
+                        .gradleProperty("RELEASE_KEY_PASSWORD")
+                        .orElse(providers.environmentVariable("RELEASE_KEY_PASSWORD"))
+                        .orNull
+            }
+        }
     }
 
     buildTypes {
@@ -34,6 +63,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { releaseSigning ->
+                signingConfig = releaseSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

@@ -74,4 +74,33 @@ class LrcParserTest {
 
         assertEquals(TrackLyrics.Unavailable, parser.parse("   \n  ", syncedSource = LyricsSource.SIDECAR_LRC))
     }
+
+    @Test
+    fun `handles negative offsets, hours format, 1 and 3 digit fractions, empty timed lines, and CRLF`() {
+        val raw =
+            """
+            [offset:-500]
+            [01:02:03.4]Hour mark
+            [00:01.5]One digit fraction
+            [00:02.005]Three digit fraction
+            [00:03.00]
+            [00:01.000]Earlier line
+            """.trimIndent().replace("\n", "\r\n")
+
+        val synced = parser.parse(raw, syncedSource = LyricsSource.SIDECAR_LRC) as TrackLyrics.Synchronized
+
+        assertEquals(-500L, synced.offsetMs)
+        assertEquals(5, synced.lines.size)
+        assertEquals(1_000L, synced.lines[0].timestampMs)
+        assertEquals("Earlier line", synced.lines[0].text)
+        assertEquals(1_500L, synced.lines[1].timestampMs)
+        assertEquals(2_005L, synced.lines[2].timestampMs)
+        assertEquals(3_000L, synced.lines[3].timestampMs)
+        assertEquals("", synced.lines[3].text)
+        assertEquals(3_723_400L, synced.lines[4].timestampMs)
+
+        // With -500ms offset, effective position is positionMs - (-500ms) = positionMs + 500ms.
+        assertEquals(0, synced.activeLineIndexAt(500L))
+        assertEquals(-1, synced.activeLineIndexAt(-1_000L))
+    }
 }

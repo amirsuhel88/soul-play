@@ -198,6 +198,14 @@ class LibraryViewModelTest {
                 player.emitError(PlaybackError.Generic)
                 assertEquals(R.string.playback_error_generic, awaitItem())
 
+                player.emitError(PlaybackError.PermissionDenied)
+                assertEquals(R.string.error_permission_revoked, awaitItem())
+
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.permissionRevokedEvents.test {
+                assertEquals(Unit, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

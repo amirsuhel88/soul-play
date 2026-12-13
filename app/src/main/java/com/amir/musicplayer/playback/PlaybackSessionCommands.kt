@@ -12,6 +12,7 @@ import com.amir.musicplayer.R
 object PlaybackSessionCommands {
     const val ACTION_TRACK_SKIPPED = "com.amir.musicplayer.action.TRACK_SKIPPED"
     const val ACTION_PLAYBACK_FAILED = "com.amir.musicplayer.action.PLAYBACK_FAILED"
+    const val ACTION_PERMISSION_DENIED = "com.amir.musicplayer.action.PERMISSION_DENIED"
     const val ACTION_TOGGLE_FAVORITE = "com.amir.musicplayer.action.TOGGLE_FAVORITE"
     const val ACTION_SYNC_QUEUE_METADATA = "com.amir.musicplayer.action.SYNC_QUEUE_METADATA"
     const val EXTRA_TRACK_ID = "com.amir.musicplayer.extra.TRACK_ID"

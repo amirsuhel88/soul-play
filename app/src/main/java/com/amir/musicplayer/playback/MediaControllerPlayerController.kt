@@ -71,6 +71,12 @@ class MediaControllerPlayerController
                     _errors.trySend(PlaybackError.Generic)
                 }
 
+                override fun onPermissionDenied() {
+                    activeError = PlaybackError.PermissionDenied
+                    _state.value = _state.value.copy(error = PlaybackError.PermissionDenied)
+                    _errors.trySend(PlaybackError.PermissionDenied)
+                }
+
                 override fun onQueueMetadataUpdated(
                     shuffleEnabled: Boolean,
                     originalTrackIds: List<Long>,

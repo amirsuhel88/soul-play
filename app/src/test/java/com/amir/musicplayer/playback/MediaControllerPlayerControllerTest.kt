@@ -205,6 +205,10 @@ class MediaControllerPlayerControllerTest {
                     assertEquals(PlaybackError.Generic, awaitItem())
                     assertEquals(PlaybackError.Generic, controller.state.value.error)
 
+                    capturedCallbacks.onPermissionDenied()
+                    assertEquals(PlaybackError.PermissionDenied, awaitItem())
+                    assertEquals(PlaybackError.PermissionDenied, controller.state.value.error)
+
                     capturedCallbacks.onDisconnected()
                     runCurrent()
                     assertEquals(false, controller.state.value.isPlaying)

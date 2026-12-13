@@ -29,6 +29,9 @@ interface PlayerSessionCallbacks {
     /** Invoked when [PlaybackService] halted playback after consecutive errors. */
     fun onPlaybackFailed()
 
+    /** Invoked when [PlaybackService] halted playback because storage permission was revoked. */
+    fun onPermissionDenied() = Unit
+
     /** Invoked when [PlaybackService] publishes restored or updated shuffle/original-order metadata. */
     fun onQueueMetadataUpdated(
         shuffleEnabled: Boolean,
@@ -98,6 +101,10 @@ class AndroidMediaControllerConnector
                             }
                             PlaybackSessionCommands.ACTION_PLAYBACK_FAILED -> {
                                 callbacks.onPlaybackFailed()
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                            }
+                            PlaybackSessionCommands.ACTION_PERMISSION_DENIED -> {
+                                callbacks.onPermissionDenied()
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             else -> super.onCustomCommand(controller, command, args)

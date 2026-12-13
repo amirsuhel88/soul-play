@@ -99,4 +99,18 @@ class AudioCursorMapperTest {
             AudioCursorMapper.mapRow(baseRow(mimeType = "audio/flac"), minDurationMs = 30_000L),
         )
     }
+
+    @Test
+    fun `skips blank content URIs and replaces unknown title tags with display name or default`() {
+        val blankUriRow = baseRow().copy(contentUri = "   ")
+        assertNull(AudioCursorMapper.mapRow(blankUriRow, minDurationMs = 30_000L))
+
+        val unknownTitleRow =
+            baseRow(title = "<unknown>", displayName = null, artist = null, album = null)
+        val mapped = AudioCursorMapper.mapRow(unknownTitleRow, minDurationMs = 30_000L)
+        assertNotNull(mapped)
+        assertEquals("Unknown Track", mapped?.title)
+        assertEquals("Unknown Artist", mapped?.artistName)
+        assertEquals("Unknown Album", mapped?.albumTitle)
+    }
 }

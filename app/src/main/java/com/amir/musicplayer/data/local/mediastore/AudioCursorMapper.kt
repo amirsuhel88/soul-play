@@ -51,6 +51,7 @@ object AudioCursorMapper {
         val normalizedMime = row.mimeType?.trim().orEmpty()
         val isValidRow =
             row.id > 0L &&
+                row.contentUri.isNotBlank() &&
                 duration > 0L &&
                 duration >= minDurationMs &&
                 (normalizedMime.isEmpty() || isSupportedAudioMime(normalizedMime))
@@ -58,22 +59,10 @@ object AudioCursorMapper {
             return null
         }
 
-        val artistName =
-            row.artist
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.equals(UNKNOWN_TAG, ignoreCase = true) }
-                ?: unknownArtistLabel
-
-        val albumTitle =
-            row.album
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.equals(UNKNOWN_TAG, ignoreCase = true) }
-                ?: unknownAlbumLabel
-
+        val artistName = sanitizeTag(row.artist) ?: unknownArtistLabel
+        val albumTitle = sanitizeTag(row.album) ?: unknownAlbumLabel
         val title =
-            row.title
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            sanitizeTag(row.title)
                 ?: row.displayName
                     ?.trim()
                     ?.substringBeforeLast('.')
@@ -135,6 +124,11 @@ object AudioCursorMapper {
             }
         return discNumber to trackNumber
     }
+
+    private fun sanitizeTag(raw: String?): String? =
+        raw
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals(UNKNOWN_TAG, ignoreCase = true) }
 
     private fun isSupportedAudioMime(mimeType: String): Boolean =
         mimeType.startsWith("audio/", ignoreCase = true) ||

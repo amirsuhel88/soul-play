@@ -114,6 +114,73 @@ class EmbeddedLyricsExtractorTest {
         )
     }
 
+    @Test
+    fun `rejects integer-overflow corrupt ID3 frame and FLAC vorbis lengths without crashing`() {
+        val overflowId3 =
+            ByteArrayOutputStream()
+                .apply {
+                    write("ID3".toByteArray(Charsets.ISO_8859_1))
+                    write(3)
+                    write(0)
+                    write(0)
+                    writeSynchsafeInt(12)
+                    write("USLT".toByteArray(Charsets.ISO_8859_1))
+                    writeIntBe(Int.MAX_VALUE) // overflows bodyStart + rawFrameSize in 32-bit int math
+                    write(0)
+                    write(0)
+                    write(byteArrayOf(0, 0))
+                }.toByteArray()
+        assertEquals(TrackLyrics.Unavailable, extractor.extractFromStream(ByteArrayInputStream(overflowId3)))
+
+        val overflowFlac =
+            ByteArrayOutputStream()
+                .apply {
+                    write("fLaC".toByteArray(Charsets.ISO_8859_1))
+                    write(0x84)
+                    write(0)
+                    write(0)
+                    write(12)
+                    writeIntLe(Int.MAX_VALUE - 2) // overflows INT32_BYTES + vendorLen
+                    writeIntLe(1)
+                    writeIntLe(4)
+                }.toByteArray()
+        assertEquals(TrackLyrics.Unavailable, extractor.extractFromStream(ByteArrayInputStream(overflowFlac)))
+    }
+
+    @Test
+    fun `extracts MP4 copyright-lyr atom and ignores overflow box sizes`() {
+        val textBytes = "[00:04.00]MP4 lyrics".toByteArray(Charsets.UTF_8)
+        val dataAtom = wrapMp4Atom("data", ByteArray(8) + textBytes)
+        val lyrAtom = wrapMp4Atom("\u00A9lyr", dataAtom)
+        val ilstAtom = wrapMp4Atom("ilst", lyrAtom)
+        val metaAtom = wrapMp4Atom("meta", ByteArray(4) + ilstAtom)
+        val udtaAtom = wrapMp4Atom("udta", metaAtom)
+        val moovAtom = wrapMp4Atom("moov", udtaAtom)
+        val mp4 =
+            ByteArrayOutputStream()
+                .apply {
+                    write(wrapMp4Atom("ftyp", "isom\u0000\u0000\u0002\u0000".toByteArray(Charsets.ISO_8859_1)))
+                    write(moovAtom)
+                }.toByteArray()
+
+        val result = extractor.extractFromStream(ByteArrayInputStream(mp4))
+        assertTrue(result is TrackLyrics.Synchronized)
+        val synced = result as TrackLyrics.Synchronized
+        assertEquals(4_000L, synced.lines.first().timestampMs)
+        assertEquals("MP4 lyrics", synced.lines.first().text)
+    }
+
+    private fun wrapMp4Atom(
+        type: String,
+        payload: ByteArray,
+    ): ByteArray =
+        ByteArrayOutputStream()
+            .apply {
+                writeIntBe(8 + payload.size)
+                write(type.toByteArray(Charsets.ISO_8859_1))
+                write(payload)
+            }.toByteArray()
+
     private fun wrapId3v23Tag(
         frameId: String,
         payload: ByteArray,

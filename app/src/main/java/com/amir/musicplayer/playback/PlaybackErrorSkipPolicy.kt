@@ -29,6 +29,10 @@ class PlaybackErrorSkipPolicy(
         val isUnrecoverableItemError = errorCode in UNRECOVERABLE_ITEM_ERROR_CODES
 
         return when {
+            errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> {
+                consecutiveErrors = 0
+                ErrorAction.StopWithPermissionError
+            }
             consecutiveErrors >= maxConsecutiveErrors -> {
                 consecutiveErrors = 0
                 ErrorAction.StopWithGenericError
@@ -66,6 +70,9 @@ class PlaybackErrorSkipPolicy(
             val shouldRescanLibrary: Boolean,
         ) : ErrorAction
 
+        /** Storage permission was revoked; stop playback and prompt the user to re-grant access. */
+        data object StopWithPermissionError : ErrorAction
+
         /** Transient failure on the current item; re-prepare and retry playback. */
         data object RetryCurrent : ErrorAction
 
@@ -79,7 +86,6 @@ class PlaybackErrorSkipPolicy(
         private val UNRECOVERABLE_ITEM_ERROR_CODES =
             setOf(
                 PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-                PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
