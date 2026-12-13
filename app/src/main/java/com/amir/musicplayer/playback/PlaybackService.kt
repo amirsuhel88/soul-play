@@ -67,6 +67,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var spectrumBridge: PcmSpectrumBridge
 
     @Inject
+    lateinit var appBitmapLoader: AppBitmapLoader
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
@@ -103,12 +106,7 @@ class PlaybackService : MediaSessionService() {
                 }
         }
 
-        val createdSession =
-            MediaSession
-                .Builder(this, player)
-                .setCallback(sessionCallback)
-                .setSessionActivity(mainActivityPendingIntent())
-                .build()
+        val createdSession = buildMediaSession(player)
         session = createdSession
         sessionCallback.setCustomActions(session = createdSession, isFavorite = false)
 
@@ -184,6 +182,16 @@ class PlaybackService : MediaSessionService() {
     private fun unregisterForegroundServiceListener() {
         clearListener()
     }
+
+    @OptIn(UnstableApi::class)
+    private fun buildMediaSession(player: ExoPlayer): MediaSession =
+        // MediaSession.Builder.setBitmapLoader is @UnstableApi in Media3 1.10.x; isolate here.
+        MediaSession
+            .Builder(this, player)
+            .setCallback(sessionCallback)
+            .setBitmapLoader(appBitmapLoader)
+            .setSessionActivity(mainActivityPendingIntent())
+            .build()
 
     @OptIn(UnstableApi::class)
     private fun configureNotificationProvider() {
