@@ -122,4 +122,50 @@ class QueueStateMachineTest {
             machine.resolvePreviousActionForUserAction(positionMs = 4_500L),
         )
     }
+
+    @Test
+    fun `handles empty queues, active item removal, restored order mismatches, and 3s threshold boundary`() {
+        val emptyMachine = QueueStateMachine(random = Random(3))
+        assertEquals(
+            QueueStateMachine.ShuffleTransition.NoChange,
+            emptyMachine.setShuffleEnabled(true),
+        )
+        assertTrue(emptyMachine.state.shuffleEnabled)
+        assertNull(emptyMachine.reshuffleUpcoming())
+        assertEquals(false, emptyMachine.moveItem(0, 1))
+        assertEquals(false, emptyMachine.removeItem(0))
+
+        val machine = QueueStateMachine(random = Random(9))
+        machine.setQueue(tracks = tracks.take(4), startIndex = 2)
+        // Remove active item at index 2; currentIndex stays at index 2 (now track 4)
+        assertTrue(machine.removeItem(2))
+        assertEquals(listOf(1L, 2L, 4L), machine.state.activeQueue.map { it.id })
+        assertEquals(2, machine.state.currentIndex)
+
+        // Remove last item while active; currentIndex clamps to index 1
+        assertTrue(machine.removeItem(2))
+        assertEquals(listOf(1L, 2L), machine.state.activeQueue.map { it.id })
+        assertEquals(1, machine.state.currentIndex)
+
+        // Exact 3_000ms threshold steps back; 3_001ms restarts
+        assertEquals(
+            QueueStateMachine.PreviousAction.SeekToIndex(0),
+            machine.resolvePreviousActionForUserAction(positionMs = 3_000L),
+        )
+        assertEquals(
+            QueueStateMachine.PreviousAction.RestartCurrent,
+            machine.resolvePreviousActionForUserAction(positionMs = 3_001L),
+        )
+
+        // applyRestoredMetadata filters stale IDs and falls back cleanly
+        machine.applyRestoredMetadata(
+            activeTracks = tracks.take(2),
+            shuffleEnabled = true,
+            originalTrackIds = listOf(999L, 2L, 1L),
+            currentIndex = 1,
+            repeatMode = RepeatMode.All,
+        )
+        assertEquals(listOf(2L, 1L), machine.state.originalOrder.map { it.id })
+        assertEquals(RepeatMode.All, machine.state.repeatMode)
+    }
 }

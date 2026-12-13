@@ -87,10 +87,43 @@ class PlaybackErrorSkipPolicyTest {
 
         val nextAction =
             policy.onPlayerError(
-                errorCode = PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+                errorCode = PlaybackException.ERROR_CODE_DECODING_FAILED,
                 hasNextMediaItem = true,
                 trackId = 12L,
             )
         assertTrue(nextAction is ErrorAction.SkipToNext)
+    }
+
+    @Test
+    fun `permission error stops immediately and resets consecutive counter without skipping`() {
+        val policy = PlaybackErrorSkipPolicy(maxConsecutiveErrors = 3)
+
+        policy.onPlayerError(
+            errorCode = PlaybackException.ERROR_CODE_DECODING_FAILED,
+            hasNextMediaItem = true,
+            trackId = 10L,
+        )
+        policy.onPlayerError(
+            errorCode = PlaybackException.ERROR_CODE_DECODING_FAILED,
+            hasNextMediaItem = true,
+            trackId = 11L,
+        )
+
+        val permissionAction =
+            policy.onPlayerError(
+                errorCode = PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+                hasNextMediaItem = true,
+                trackId = 12L,
+            )
+        assertEquals(ErrorAction.StopWithPermissionError, permissionAction)
+
+        // Subsequent transient error starts from a clean counter rather than tripping StopWithGenericError.
+        val afterReset =
+            policy.onPlayerError(
+                errorCode = PlaybackException.ERROR_CODE_TIMEOUT,
+                hasNextMediaItem = true,
+                trackId = 13L,
+            )
+        assertEquals(ErrorAction.RetryCurrent, afterReset)
     }
 }

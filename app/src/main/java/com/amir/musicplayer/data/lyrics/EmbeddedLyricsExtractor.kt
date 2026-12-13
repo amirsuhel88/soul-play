@@ -209,7 +209,9 @@ class EmbeddedLyricsExtractor
                     readBigEndianInt(tagData, cursor + ID3_FRAME_SIZE_OFFSET)
                 }
             val bodyStart = cursor + ID3_FRAME_HEADER_SIZE
-            val validBounds = rawFrameSize > 0 && bodyStart + rawFrameSize <= tagData.size
+            val validBounds =
+                rawFrameSize > 0 &&
+                    bodyStart.toLong() + rawFrameSize.toLong() <= tagData.size.toLong()
             return if (!validBounds) {
                 null
             } else {
@@ -419,7 +421,7 @@ class EmbeddedLyricsExtractor
                 remaining--
                 val commentLen = readLittleEndianInt(data, cursor)
                 cursor += INT32_BYTES
-                if (commentLen <= 0 || cursor + commentLen > data.size) {
+                if (commentLen <= 0 || cursor.toLong() + commentLen.toLong() > data.size.toLong()) {
                     remaining = 0
                 } else {
                     val entry = String(data, cursor, commentLen, Charsets.UTF_8)
@@ -437,11 +439,12 @@ class EmbeddedLyricsExtractor
 
         private fun locateVorbisCommentList(data: ByteArray): VorbisListHeader? {
             val vendorLen = if (data.size >= VORBIS_MIN_HEADER_BYTES) readLittleEndianInt(data, 0) else -1
-            val countOffset = INT32_BYTES + vendorLen
-            val valid = vendorLen >= 0 && countOffset + INT32_BYTES <= data.size
+            val countOffsetLong = INT32_BYTES.toLong() + vendorLen.toLong()
+            val valid = vendorLen >= 0 && countOffsetLong + INT32_BYTES <= data.size.toLong()
             return if (!valid) {
                 null
             } else {
+                val countOffset = countOffsetLong.toInt()
                 val count = readLittleEndianInt(data, countOffset).coerceIn(0, MAX_VORBIS_COMMENTS)
                 VorbisListHeader(count = count, offset = countOffset + INT32_BYTES)
             }
@@ -505,11 +508,12 @@ class EmbeddedLyricsExtractor
             var found: TrackLyrics = TrackLyrics.Unavailable
 
             while (found is TrackLyrics.Unavailable && cursor + MP4_HEADER_SIZE <= end) {
-                val size = readBigEndianUInt32(data, cursor).toInt()
+                val sizeLong = readBigEndianUInt32(data, cursor)
                 val type = String(data, cursor + MP4_FULLBOX_SKIP, INT32_BYTES, Charsets.ISO_8859_1)
-                if (size < MP4_HEADER_SIZE || cursor + size > end) {
+                if (sizeLong < MP4_HEADER_SIZE || cursor.toLong() + sizeLong > end.toLong()) {
                     cursor = end
                 } else {
+                    val size = sizeLong.toInt()
                     if (type == expectedType) {
                         val extraSkip = if (type == "meta") MP4_FULLBOX_SKIP else 0
                         val childStart = cursor + MP4_HEADER_SIZE + extraSkip
@@ -531,12 +535,13 @@ class EmbeddedLyricsExtractor
             var cursor = start
             var extracted: TrackLyrics = TrackLyrics.Unavailable
             while (extracted is TrackLyrics.Unavailable && cursor + MP4_HEADER_SIZE <= end) {
-                val size = readBigEndianUInt32(data, cursor).toInt()
+                val sizeLong = readBigEndianUInt32(data, cursor)
                 val type = String(data, cursor + MP4_FULLBOX_SKIP, INT32_BYTES, Charsets.ISO_8859_1)
                 val textStart = cursor + MP4_HEADER_SIZE + MP4_DATA_HEADER_SKIP
-                if (size < MP4_HEADER_SIZE || cursor + size > end) {
+                if (sizeLong < MP4_HEADER_SIZE || cursor.toLong() + sizeLong > end.toLong()) {
                     cursor = end
                 } else {
+                    val size = sizeLong.toInt()
                     if (type == "data" && textStart < cursor + size) {
                         val text = String(data, textStart, (cursor + size) - textStart, Charsets.UTF_8)
                         extracted =

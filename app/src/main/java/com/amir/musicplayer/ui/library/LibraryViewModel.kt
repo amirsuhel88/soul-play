@@ -105,6 +105,10 @@ class LibraryViewModel
             playerController.errors.map { error ->
                 when (error) {
                     is PlaybackError.TrackUnplayable -> R.string.playback_error_skipped_unplayable
+                    PlaybackError.PermissionDenied -> {
+                        _permissionRevokedEvents.trySend(Unit)
+                        R.string.error_permission_revoked
+                    }
                     PlaybackError.Generic -> R.string.playback_error_generic
                 }
             }

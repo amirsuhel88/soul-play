@@ -407,6 +407,10 @@ class PlaybackService : MediaLibraryService() {
                             scope.launch { libraryRepository.rescan() }
                         }
                     }
+                    ErrorAction.StopWithPermissionError -> {
+                        player.stop()
+                        broadcastPermissionDenied()
+                    }
                     ErrorAction.RetryCurrent -> {
                         player.prepare()
                         player.play()
@@ -557,6 +561,14 @@ class PlaybackService : MediaLibraryService() {
         val activeSession = session ?: return
         activeSession.broadcastCustomCommand(
             SessionCommand(PlaybackSessionCommands.ACTION_PLAYBACK_FAILED, Bundle.EMPTY),
+            Bundle.EMPTY,
+        )
+    }
+
+    private fun broadcastPermissionDenied() {
+        val activeSession = session ?: return
+        activeSession.broadcastCustomCommand(
+            SessionCommand(PlaybackSessionCommands.ACTION_PERMISSION_DENIED, Bundle.EMPTY),
             Bundle.EMPTY,
         )
     }
