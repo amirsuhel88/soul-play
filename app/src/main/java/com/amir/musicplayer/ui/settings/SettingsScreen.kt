@@ -84,6 +84,7 @@ fun SettingsRoute(
         onOpenEqualizer = onOpenEqualizer,
         onMinDurationSelected = viewModel::onMinDurationSecondsSelected,
         onVisualizerEnabledChanged = viewModel::onVisualizerEnabledChanged,
+        onOnlineLyricsEnabledChanged = viewModel::onOnlineLyricsEnabledChanged,
         onRescanLibrary = viewModel::onRescanLibrary,
         modifier = modifier,
     )
@@ -106,6 +107,7 @@ fun SettingsScreen(
     onVisualizerEnabledChanged: (Boolean) -> Unit,
     onRescanLibrary: () -> Unit,
     modifier: Modifier = Modifier,
+    onOnlineLyricsEnabledChanged: (Boolean) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -126,43 +128,86 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = { SettingsTopBar(onBack = onBack) },
     ) { innerPadding ->
-        LazyColumn(
+        SettingsSectionsList(
+            uiState = uiState,
+            notificationsEnabled = notificationsEnabled,
+            bottomContentPadding = bottomContentPadding,
+            onThemeModeSelected = onThemeModeSelected,
+            onThemeOnlyOnNowPlayingChanged = onThemeOnlyOnNowPlayingChanged,
+            onForceDarkNowPlayingChanged = onForceDarkNowPlayingChanged,
+            onAudioOffloadChanged = onAudioOffloadChanged,
+            onOpenEqualizer = onOpenEqualizer,
+            onOpenNotifications = { context.openNotificationSettings() },
+            onOpenBatteryHelp = { showBatteryHelpDialog = true },
+            onMinDurationSelected = onMinDurationSelected,
+            onRescanLibrary = onRescanLibrary,
+            onVisualizerEnabledChanged = onVisualizerEnabledChanged,
+            onOnlineLyricsEnabledChanged = onOnlineLyricsEnabledChanged,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(bottom = bottomContentPadding + 24.dp),
-        ) {
-            item(key = "section_theme") {
-                ThemeSettingsSection(
-                    uiState = uiState,
-                    onThemeModeSelected = onThemeModeSelected,
-                    onThemeOnlyOnNowPlayingChanged = onThemeOnlyOnNowPlayingChanged,
-                    onForceDarkNowPlayingChanged = onForceDarkNowPlayingChanged,
-                )
-            }
-            item(key = "section_playback") {
-                PlaybackSettingsSection(
-                    audioOffloadEnabled = uiState.audioOffloadEnabled,
-                    notificationsEnabled = notificationsEnabled,
-                    onAudioOffloadChanged = onAudioOffloadChanged,
-                    onOpenEqualizer = onOpenEqualizer,
-                    onOpenNotifications = { context.openNotificationSettings() },
-                    onOpenBatteryHelp = { showBatteryHelpDialog = true },
-                )
-            }
-            item(key = "section_library") {
-                LibrarySettingsSection(
-                    minDurationSeconds = uiState.minDurationSeconds,
-                    onMinDurationSelected = onMinDurationSelected,
-                    onRescanLibrary = onRescanLibrary,
-                )
-            }
-            item(key = "section_visualizer") {
-                VisualizerSettingsSection(
-                    visualizerEnabled = uiState.visualizerEnabled,
-                    onVisualizerEnabledChanged = onVisualizerEnabledChanged,
-                )
-            }
-            item(key = "section_about") { AboutSettingsSection() }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionsList(
+    uiState: SettingsUiState,
+    notificationsEnabled: Boolean,
+    bottomContentPadding: Dp,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemeOnlyOnNowPlayingChanged: (Boolean) -> Unit,
+    onForceDarkNowPlayingChanged: (Boolean) -> Unit,
+    onAudioOffloadChanged: (Boolean) -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenBatteryHelp: () -> Unit,
+    onMinDurationSelected: (Int) -> Unit,
+    onRescanLibrary: () -> Unit,
+    onVisualizerEnabledChanged: (Boolean) -> Unit,
+    onOnlineLyricsEnabledChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = bottomContentPadding + 24.dp),
+    ) {
+        item(key = "section_theme") {
+            ThemeSettingsSection(
+                uiState = uiState,
+                onThemeModeSelected = onThemeModeSelected,
+                onThemeOnlyOnNowPlayingChanged = onThemeOnlyOnNowPlayingChanged,
+                onForceDarkNowPlayingChanged = onForceDarkNowPlayingChanged,
+            )
         }
+        item(key = "section_playback") {
+            PlaybackSettingsSection(
+                audioOffloadEnabled = uiState.audioOffloadEnabled,
+                notificationsEnabled = notificationsEnabled,
+                onAudioOffloadChanged = onAudioOffloadChanged,
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenNotifications = onOpenNotifications,
+                onOpenBatteryHelp = onOpenBatteryHelp,
+            )
+        }
+        item(key = "section_library") {
+            LibrarySettingsSection(
+                minDurationSeconds = uiState.minDurationSeconds,
+                onMinDurationSelected = onMinDurationSelected,
+                onRescanLibrary = onRescanLibrary,
+            )
+        }
+        item(key = "section_visualizer") {
+            VisualizerSettingsSection(
+                visualizerEnabled = uiState.visualizerEnabled,
+                onVisualizerEnabledChanged = onVisualizerEnabledChanged,
+            )
+        }
+        item(key = "section_lyrics") {
+            LyricsSettingsSection(
+                onlineLyricsEnabled = uiState.onlineLyricsEnabled,
+                onOnlineLyricsEnabledChanged = onOnlineLyricsEnabledChanged,
+            )
+        }
+        item(key = "section_about") { AboutSettingsSection() }
     }
 }
 
@@ -366,6 +411,21 @@ private fun VisualizerSettingsSection(
         subtitle = stringResource(R.string.settings_visualizer_enabled_desc),
         checked = visualizerEnabled,
         onCheckedChange = onVisualizerEnabledChanged,
+    )
+    HorizontalDivider()
+}
+
+@Composable
+private fun LyricsSettingsSection(
+    onlineLyricsEnabled: Boolean,
+    onOnlineLyricsEnabledChanged: (Boolean) -> Unit,
+) {
+    SectionHeader(title = stringResource(R.string.settings_section_lyrics))
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_online_lyrics),
+        subtitle = stringResource(R.string.settings_online_lyrics_desc),
+        checked = onlineLyricsEnabled,
+        onCheckedChange = onOnlineLyricsEnabledChanged,
     )
     HorizontalDivider()
 }

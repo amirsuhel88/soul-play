@@ -8,6 +8,7 @@ import com.amir.musicplayer.domain.model.ThemeMode
 import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
+import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.playback.PlaybackResumptionStore
 import com.amir.musicplayer.playback.PlaybackServiceNoticeStore
@@ -96,7 +97,9 @@ class FakeSettingsRepository(
     initialForceDarkNowPlaying: Boolean = false,
     initialVisualizerEnabled: Boolean = true,
     initialLastThemeSeed: Int = 0xFF6750A4.toInt(),
-) : SettingsRepository {
+    initialOnlineLyricsEnabled: Boolean = false,
+) : SettingsRepository,
+    LyricsPreferencesRepository {
     val minDurationMsFlow = MutableStateFlow(initialMinDurationMs)
     val audioOffloadEnabledFlow = MutableStateFlow(initialAudioOffloadEnabled)
     val themeModeFlow = MutableStateFlow(initialThemeMode)
@@ -104,6 +107,7 @@ class FakeSettingsRepository(
     val forceDarkNowPlayingFlow = MutableStateFlow(initialForceDarkNowPlaying)
     val visualizerEnabledFlow = MutableStateFlow(initialVisualizerEnabled)
     val lastThemeSeedFlow = MutableStateFlow(initialLastThemeSeed)
+    val onlineLyricsEnabledFlow = MutableStateFlow(initialOnlineLyricsEnabled)
 
     override fun observeMinDurationMs(): Flow<Long> = minDurationMsFlow
 
@@ -145,6 +149,12 @@ class FakeSettingsRepository(
 
     override suspend fun setLastThemeSeed(seedArgb: Int) {
         lastThemeSeedFlow.value = seedArgb
+    }
+
+    override fun observeOnlineLyricsEnabled(): Flow<Boolean> = onlineLyricsEnabledFlow
+
+    override suspend fun setOnlineLyricsEnabled(enabled: Boolean) {
+        onlineLyricsEnabledFlow.value = enabled
     }
 }
 

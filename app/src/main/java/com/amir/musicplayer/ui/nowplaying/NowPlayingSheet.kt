@@ -82,6 +82,10 @@ internal class NowPlayingActions(
     val onNext: () -> Unit,
     val onPrevious: () -> Unit,
     val onSeekFinished: (Float) -> Unit,
+    val onSeekToTimestamp: (Long) -> Unit,
+    val onImportLrcText: (String) -> Unit,
+    val onSearchOnlineLyrics: () -> Unit,
+    val onClearCachedLyrics: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onToggleShuffle: () -> Unit,
     val onCycleRepeatMode: () -> Unit,
@@ -110,6 +114,7 @@ fun NowPlayingSheet(
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyrics.collectAsStateWithLifecycle()
     if (!ui.hasTrack) return
 
     val appLayout = rememberAppLayout()
@@ -156,6 +161,7 @@ fun NowPlayingSheet(
         NowPlayingSheetSurface(
             state = state,
             ui = ui,
+            lyricsState = lyricsState,
             seekFlow = viewModel.seek,
             appLayout = appLayout,
             collapsedOffset = collapsedOffset,
@@ -184,6 +190,10 @@ private fun rememberNowPlayingActions(
         onNext = viewModel::onNext,
         onPrevious = viewModel::onPrevious,
         onSeekFinished = viewModel::onSeekFinished,
+        onSeekToTimestamp = viewModel::onSeekToTimestamp,
+        onImportLrcText = viewModel::onImportLrcLyrics,
+        onSearchOnlineLyrics = viewModel::onFetchOnlineLyrics,
+        onClearCachedLyrics = viewModel::onClearCachedLyrics,
         onToggleFavorite = viewModel::onToggleFavorite,
         onToggleShuffle = viewModel::onToggleShuffle,
         onCycleRepeatMode = viewModel::onCycleRepeatMode,
@@ -229,6 +239,7 @@ private fun rememberSheetDraggableState(
 private fun NowPlayingSheetSurface(
     state: AnchoredDraggableState<SheetValue>,
     ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
     seekFlow: StateFlow<SeekUiState>,
     appLayout: AppLayout,
     collapsedOffset: Float,
@@ -268,6 +279,7 @@ private fun NowPlayingSheetSurface(
     ) {
         NowPlayingSheetBody(
             ui = ui,
+            lyricsState = lyricsState,
             seekFlow = seekFlow,
             appLayout = appLayout,
             nestedScrollConnection = nestedScrollConnection,
@@ -309,6 +321,7 @@ private fun Modifier.sheetAccessibilitySemantics(
 @Composable
 private fun NowPlayingSheetBody(
     ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
     seekFlow: StateFlow<SeekUiState>,
     appLayout: AppLayout,
     nestedScrollConnection: NestedScrollConnection,
@@ -317,60 +330,50 @@ private fun NowPlayingSheetBody(
 ) {
     val miniInteractive by remember { derivedStateOf { fractionProvider() < CROSSFADE_MIDPOINT } }
     val expandedInteractive by remember { derivedStateOf { fractionProvider() >= CROSSFADE_MIDPOINT } }
-    var showQueue by rememberSaveable { mutableStateOf(false) }
-
-    val topGradientColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val bottomGradientColor = MaterialTheme.colorScheme.surface
-
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors =
-                            listOf(
-                                topGradientColor.copy(alpha = fractionProvider()),
-                                bottomGradientColor.copy(alpha = fractionProvider()),
-                            ),
-                    ),
+    var activePanel by rememberSaveable { mutableStateOf(NowPlayingPanel.ARTWORK) }
+    val togglePanel: (NowPlayingPanel) -> Unit = { target ->
+        activePanel = if (activePanel == target) NowPlayingPanel.ARTWORK else target
+    }
+    val sheetGradient =
+        Brush.verticalGradient(
+            colors =
+                listOf(
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = fractionProvider()),
+                    MaterialTheme.colorScheme.surface.copy(alpha = fractionProvider()),
                 ),
-    ) {
-        if (!showQueue || appLayout.useTwoColumnNowPlaying) {
+        )
+
+    Box(modifier = Modifier.fillMaxSize().background(sheetGradient)) {
+        if (activePanel == NowPlayingPanel.ARTWORK || appLayout.useTwoColumnNowPlaying) {
             MorphingArtwork(
                 art = ui.art,
                 fractionProvider = fractionProvider,
                 twoColumnMode = appLayout.useTwoColumnNowPlaying,
             )
         }
-
         MiniPlayerControls(
             ui = ui,
             seekFlow = seekFlow,
             interactive = miniInteractive,
             onPlayPause = actions.onPlayPause,
             onNext = actions.onNext,
-            modifier =
-                Modifier.graphicsLayer {
-                    alpha = (1f - fractionProvider() * 2f).coerceIn(0f, 1f)
-                },
+            modifier = Modifier.graphicsLayer { alpha = (1f - fractionProvider() * 2f).coerceIn(0f, 1f) },
         )
-
         ExpandedPlayerSection(
             ui = ui,
+            lyricsState = lyricsState,
             seekFlow = seekFlow,
             appLayout = appLayout,
             interactive = expandedInteractive,
-            showQueue = showQueue,
+            activePanel = activePanel,
             nestedScrollConnection = nestedScrollConnection,
-            onToggleQueue = { showQueue = !showQueue },
+            onToggleQueue = { togglePanel(NowPlayingPanel.QUEUE) },
+            onToggleLyrics = { togglePanel(NowPlayingPanel.LYRICS) },
             actions = actions,
             modifier =
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = ((fractionProvider() - CROSSFADE_MIDPOINT) * 2f).coerceIn(0f, 1f)
-                    },
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = ((fractionProvider() - CROSSFADE_MIDPOINT) * 2f).coerceIn(0f, 1f)
+                },
         )
     }
 }
@@ -378,12 +381,14 @@ private fun NowPlayingSheetBody(
 @Composable
 private fun ExpandedPlayerSection(
     ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
     seekFlow: StateFlow<SeekUiState>,
     appLayout: AppLayout,
     interactive: Boolean,
-    showQueue: Boolean,
+    activePanel: NowPlayingPanel,
     nestedScrollConnection: NestedScrollConnection,
     onToggleQueue: () -> Unit,
+    onToggleLyrics: () -> Unit,
     actions: NowPlayingActions,
     modifier: Modifier = Modifier,
 ) {
@@ -395,8 +400,10 @@ private fun ExpandedPlayerSection(
     ) {
         ExpandedPlayerTopBar(
             interactive = interactive,
-            showQueue = showQueue,
+            showLyrics = activePanel == NowPlayingPanel.LYRICS,
+            showQueue = activePanel == NowPlayingPanel.QUEUE,
             onCollapse = actions.onCollapse,
+            onToggleLyrics = onToggleLyrics,
             onToggleQueue = onToggleQueue,
             onMoreClick = actions.onOpenSettings,
         )
@@ -404,36 +411,122 @@ private fun ExpandedPlayerSection(
         if (appLayout.useTwoColumnNowPlaying) {
             TwoColumnExpandedBody(
                 ui = ui,
+                lyricsState = lyricsState,
                 seekFlow = seekFlow,
                 interactive = interactive,
-                showQueue = showQueue,
+                activePanel = activePanel,
                 nestedScrollConnection = nestedScrollConnection,
+                onToggleLyrics = onToggleLyrics,
                 actions = actions,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-        } else if (showQueue) {
-            QueuePanel(
-                queue = ui.queue,
-                activeIndex = ui.activeQueueIndex,
-                shuffleEnabled = ui.shuffleEnabled,
-                onSelectTrack = actions.onSelectQueueTrack,
-                onMoveTrack = actions.onMoveQueueItem,
-                onRemoveTrack = actions.onRemoveQueueItem,
-                onReshuffle = actions.onReshuffleQueue,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .nestedScroll(nestedScrollConnection),
-            )
         } else {
-            Spacer(modifier = Modifier.weight(1f))
-            ExpandedControlsColumn(
+            SingleColumnExpandedBody(
                 ui = ui,
+                lyricsState = lyricsState,
                 seekFlow = seekFlow,
                 interactive = interactive,
+                activePanel = activePanel,
+                nestedScrollConnection = nestedScrollConnection,
+                onToggleLyrics = onToggleLyrics,
                 actions = actions,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SingleColumnExpandedBody(
+    ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
+    seekFlow: StateFlow<SeekUiState>,
+    interactive: Boolean,
+    activePanel: NowPlayingPanel,
+    nestedScrollConnection: NestedScrollConnection,
+    onToggleLyrics: () -> Unit,
+    actions: NowPlayingActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        when (activePanel) {
+            NowPlayingPanel.QUEUE -> {
+                QueuePanel(
+                    queue = ui.queue,
+                    activeIndex = ui.activeQueueIndex,
+                    shuffleEnabled = ui.shuffleEnabled,
+                    onSelectTrack = actions.onSelectQueueTrack,
+                    onMoveTrack = actions.onMoveQueueItem,
+                    onRemoveTrack = actions.onRemoveQueueItem,
+                    onReshuffle = actions.onReshuffleQueue,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nestedScroll(nestedScrollConnection),
+                )
+            }
+            NowPlayingPanel.LYRICS -> {
+                LyricsExpandedSingleColumn(
+                    ui = ui,
+                    lyricsState = lyricsState,
+                    seekFlow = seekFlow,
+                    interactive = interactive,
+                    nestedScrollConnection = nestedScrollConnection,
+                    actions = actions,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+            NowPlayingPanel.ARTWORK -> {
+                Spacer(modifier = Modifier.weight(1f))
+                ExpandedControlsColumn(
+                    ui = ui,
+                    seekFlow = seekFlow,
+                    interactive = interactive,
+                    onToggleLyrics = onToggleLyrics,
+                    actions = actions,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsExpandedSingleColumn(
+    ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
+    seekFlow: StateFlow<SeekUiState>,
+    interactive: Boolean,
+    nestedScrollConnection: NestedScrollConnection,
+    actions: NowPlayingActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        LyricsPanel(
+            lyricsState = lyricsState,
+            seekFlow = seekFlow,
+            interactive = interactive,
+            onSeekToTimestamp = actions.onSeekToTimestamp,
+            onImportLrcText = actions.onImportLrcText,
+            onSearchOnline = actions.onSearchOnlineLyrics,
+            onClearCachedLyrics = actions.onClearCachedLyrics,
+            modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(nestedScrollConnection),
+        )
+        Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            NowPlayingSeekBar(
+                seekFlow = seekFlow,
+                interactive = interactive,
+                onSeekFinished = actions.onSeekFinished,
+            )
+            NowPlayingTransportRow(
+                ui = ui,
+                interactive = interactive,
+                onToggleShuffle = actions.onToggleShuffle,
+                onPrevious = actions.onPrevious,
+                onPlayPause = actions.onPlayPause,
+                onNext = actions.onNext,
+                onCycleRepeatMode = actions.onCycleRepeatMode,
             )
         }
     }
@@ -442,10 +535,12 @@ private fun ExpandedPlayerSection(
 @Composable
 private fun TwoColumnExpandedBody(
     ui: NowPlayingUiState,
+    lyricsState: LyricsUiState,
     seekFlow: StateFlow<SeekUiState>,
     interactive: Boolean,
-    showQueue: Boolean,
+    activePanel: NowPlayingPanel,
     nestedScrollConnection: NestedScrollConnection,
+    onToggleLyrics: () -> Unit,
     actions: NowPlayingActions,
     modifier: Modifier = Modifier,
 ) {
@@ -458,23 +553,38 @@ private fun TwoColumnExpandedBody(
                     .fillMaxHeight()
                     .nestedScroll(nestedScrollConnection),
         ) {
-            if (showQueue) {
-                QueuePanel(
-                    queue = ui.queue,
-                    activeIndex = ui.activeQueueIndex,
-                    shuffleEnabled = ui.shuffleEnabled,
-                    onSelectTrack = actions.onSelectQueueTrack,
-                    onMoveTrack = actions.onMoveQueueItem,
-                    onRemoveTrack = actions.onRemoveQueueItem,
-                    onReshuffle = actions.onReshuffleQueue,
-                )
-            } else {
-                ExpandedControlsColumn(
-                    ui = ui,
-                    seekFlow = seekFlow,
-                    interactive = interactive,
-                    actions = actions,
-                )
+            when (activePanel) {
+                NowPlayingPanel.QUEUE -> {
+                    QueuePanel(
+                        queue = ui.queue,
+                        activeIndex = ui.activeQueueIndex,
+                        shuffleEnabled = ui.shuffleEnabled,
+                        onSelectTrack = actions.onSelectQueueTrack,
+                        onMoveTrack = actions.onMoveQueueItem,
+                        onRemoveTrack = actions.onRemoveQueueItem,
+                        onReshuffle = actions.onReshuffleQueue,
+                    )
+                }
+                NowPlayingPanel.LYRICS -> {
+                    LyricsPanel(
+                        lyricsState = lyricsState,
+                        seekFlow = seekFlow,
+                        interactive = interactive,
+                        onSeekToTimestamp = actions.onSeekToTimestamp,
+                        onImportLrcText = actions.onImportLrcText,
+                        onSearchOnline = actions.onSearchOnlineLyrics,
+                        onClearCachedLyrics = actions.onClearCachedLyrics,
+                    )
+                }
+                NowPlayingPanel.ARTWORK -> {
+                    ExpandedControlsColumn(
+                        ui = ui,
+                        seekFlow = seekFlow,
+                        interactive = interactive,
+                        onToggleLyrics = onToggleLyrics,
+                        actions = actions,
+                    )
+                }
             }
         }
     }
@@ -485,6 +595,7 @@ private fun ExpandedControlsColumn(
     ui: NowPlayingUiState,
     seekFlow: StateFlow<SeekUiState>,
     interactive: Boolean,
+    onToggleLyrics: () -> Unit,
     actions: NowPlayingActions,
     modifier: Modifier = Modifier,
 ) {
@@ -523,7 +634,7 @@ private fun ExpandedControlsColumn(
             trackTitle = ui.title,
             interactive = interactive,
             onToggleFavorite = actions.onToggleFavorite,
-            onLyricsClick = { actions.onShowPlaceholderMessage(R.string.now_playing_lyrics_coming_soon) },
+            onLyricsClick = onToggleLyrics,
             onEqualizerClick = actions.onOpenEqualizer,
         )
     }

@@ -15,6 +15,9 @@ sealed interface AppError {
 
     /** Supplied input failed validation (for example, an empty playlist name). */
     data object InvalidInput : AppError
+
+    /** Optional remote lyrics or network request failed or timed out. */
+    data object NetworkFailed : AppError
 }
 
 /**

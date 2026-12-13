@@ -58,4 +58,23 @@ object DatabaseMigrations {
                 )
             }
         }
+
+    /** Adds `track_lyrics` table for imported `.lrc` and cached remote lyrics. */
+    val MIGRATION_2_3: Migration =
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `track_lyrics` (
+                        `trackId` INTEGER NOT NULL,
+                        `rawLyrics` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `isSynced` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
 }

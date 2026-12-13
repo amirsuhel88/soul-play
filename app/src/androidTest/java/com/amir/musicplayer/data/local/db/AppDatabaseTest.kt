@@ -201,6 +201,29 @@ class AppDatabaseTest {
         migrated.close()
     }
 
+    @Test
+    fun migrate2To3CreatesTrackLyricsTable() {
+        val helper =
+            MigrationTestHelper(
+                InstrumentationRegistry.getInstrumentation(),
+                AppDatabase::class.java,
+            )
+        val dbName = "migration_2_3_test.db"
+        helper.createDatabase(dbName, 2).close()
+
+        val migrated = helper.runMigrationsAndValidate(dbName, 3, true, DatabaseMigrations.MIGRATION_2_3)
+        migrated.execSQL(
+            "INSERT INTO track_lyrics (trackId, rawLyrics, source, isSynced, updatedAtEpochMs) " +
+                "VALUES (7, '[00:01.00]Hello', 'IMPORTED_LRC', 1, 999)",
+        )
+        migrated.query("SELECT trackId, rawLyrics FROM track_lyrics WHERE trackId = 7").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(7L, cursor.getLong(0))
+            assertEquals("[00:01.00]Hello", cursor.getString(1))
+        }
+        migrated.close()
+    }
+
     private fun testTrack(
         id: Long,
         title: String = "Track $id",

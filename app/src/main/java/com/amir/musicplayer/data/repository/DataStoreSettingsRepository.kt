@@ -2,20 +2,22 @@ package com.amir.musicplayer.data.repository
 
 import com.amir.musicplayer.data.local.prefs.SettingsDataStore
 import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * [SettingsRepository] backed by Jetpack Preferences DataStore.
+ * [SettingsRepository] and [LyricsPreferencesRepository] backed by Jetpack Preferences DataStore.
  */
 @Singleton
 class DataStoreSettingsRepository
     @Inject
     constructor(
         private val settingsDataStore: SettingsDataStore,
-    ) : SettingsRepository {
+    ) : SettingsRepository,
+        LyricsPreferencesRepository {
         override fun observeMinDurationMs(): Flow<Long> = settingsDataStore.minDurationMs
 
         override suspend fun setMinDurationMs(durationMs: Long) {
@@ -56,5 +58,11 @@ class DataStoreSettingsRepository
 
         override suspend fun setLastThemeSeed(seedArgb: Int) {
             settingsDataStore.setLastThemeSeed(seedArgb)
+        }
+
+        override fun observeOnlineLyricsEnabled(): Flow<Boolean> = settingsDataStore.onlineLyricsEnabled
+
+        override suspend fun setOnlineLyricsEnabled(enabled: Boolean) {
+            settingsDataStore.setOnlineLyricsEnabled(enabled)
         }
     }

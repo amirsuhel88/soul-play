@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.amir.musicplayer.domain.model.ThemeMode
+import com.amir.musicplayer.domain.repository.LyricsPreferencesRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.RescanLibraryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,6 +27,7 @@ data class SettingsUiState(
     val audioOffloadEnabled: Boolean = true,
     val minDurationSeconds: Int = 30,
     val visualizerEnabled: Boolean = true,
+    val onlineLyricsEnabled: Boolean = false,
 )
 
 /**
@@ -36,6 +38,7 @@ class SettingsViewModel
     @Inject
     constructor(
         private val settingsRepository: SettingsRepository,
+        private val lyricsPreferencesRepository: LyricsPreferencesRepository,
         private val rescanLibrary: RescanLibraryUseCase,
     ) : ViewModel() {
         val uiState: StateFlow<SettingsUiState> =
@@ -50,7 +53,8 @@ class SettingsViewModel
                 settingsRepository.observeAudioOffloadEnabled(),
                 settingsRepository.observeMinDurationMs(),
                 settingsRepository.observeVisualizerEnabled(),
-            ) { (mode, onlyNowPlaying, forceDark), offload, minDurationMs, visualizer ->
+                lyricsPreferencesRepository.observeOnlineLyricsEnabled(),
+            ) { (mode, onlyNowPlaying, forceDark), offload, minDurationMs, visualizer, onlineLyrics ->
                 SettingsUiState(
                     themeMode = mode,
                     themeOnlyOnNowPlaying = onlyNowPlaying,
@@ -58,6 +62,7 @@ class SettingsViewModel
                     audioOffloadEnabled = offload,
                     minDurationSeconds = (minDurationMs / MILLIS_PER_SECOND).toInt(),
                     visualizerEnabled = visualizer,
+                    onlineLyricsEnabled = onlineLyrics,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -90,6 +95,10 @@ class SettingsViewModel
 
         fun onVisualizerEnabledChanged(enabled: Boolean) {
             viewModelScope.launch { settingsRepository.setVisualizerEnabled(enabled) }
+        }
+
+        fun onOnlineLyricsEnabledChanged(enabled: Boolean) {
+            viewModelScope.launch { lyricsPreferencesRepository.setOnlineLyricsEnabled(enabled) }
         }
 
         fun onRescanLibrary() {

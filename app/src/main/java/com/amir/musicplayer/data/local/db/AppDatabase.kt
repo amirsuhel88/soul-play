@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.amir.musicplayer.data.local.db.dao.FavoriteDao
 import com.amir.musicplayer.data.local.db.dao.LibraryDao
+import com.amir.musicplayer.data.local.db.dao.LyricsDao
 import com.amir.musicplayer.data.local.db.dao.PlaylistDao
 import com.amir.musicplayer.data.local.db.dao.TrackDao
 import com.amir.musicplayer.data.local.db.entity.AlbumEntity
@@ -12,9 +13,10 @@ import com.amir.musicplayer.data.local.db.entity.FavoriteEntity
 import com.amir.musicplayer.data.local.db.entity.PlaylistEntity
 import com.amir.musicplayer.data.local.db.entity.PlaylistTrackCrossRef
 import com.amir.musicplayer.data.local.db.entity.TrackEntity
+import com.amir.musicplayer.data.local.db.entity.TrackLyricsEntity
 
 /**
- * Primary Room database holding indexed audio metadata, user favorites, and playlists.
+ * Primary Room database holding indexed audio metadata, user favorites, playlists, and cached lyrics.
  */
 @Database(
     entities = [
@@ -24,8 +26,9 @@ import com.amir.musicplayer.data.local.db.entity.TrackEntity
         FavoriteEntity::class,
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
+        TrackLyricsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,4 +39,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun favoriteDao(): FavoriteDao
 
     abstract fun playlistDao(): PlaylistDao
+
+    abstract fun lyricsDao(): LyricsDao
 }

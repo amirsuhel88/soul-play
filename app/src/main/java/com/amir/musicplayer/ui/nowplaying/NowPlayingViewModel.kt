@@ -2,7 +2,12 @@ package com.amir.musicplayer.ui.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.amir.musicplayer.R
 import com.amir.musicplayer.data.local.artwork.AlbumArt
+import com.amir.musicplayer.domain.model.AppError
+import com.amir.musicplayer.domain.model.Outcome
+import com.amir.musicplayer.domain.model.TrackLyrics
+import com.amir.musicplayer.domain.repository.LyricsRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PcmSpectrumBridge
@@ -12,9 +17,14 @@ import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.ui.library.formatDurationMs
 import com.amir.musicplayer.ui.library.toUiModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,8 +33,10 @@ import javax.inject.Inject
 private const val STATE_TIMEOUT_MS = 5_000L
 
 /**
- * Provides separate low-frequency [ui] state and high-frequency [seek] state for the Now Playing sheet.
+ * Provides separate low-frequency [ui] state, [lyrics] state, and high-frequency [seek] state
+ * for the Now Playing sheet.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NowPlayingViewModel
     @Inject
@@ -32,8 +44,12 @@ class NowPlayingViewModel
         private val player: PlayerController,
         private val toggleFavorite: ToggleFavoriteUseCase,
         private val spectrumBridge: PcmSpectrumBridge,
+        private val lyricsRepository: LyricsRepository,
         settingsRepository: SettingsRepository,
     ) : ViewModel() {
+        private val isSearchingOnline = MutableStateFlow(false)
+        private val lyricsMessageRes = MutableStateFlow<Int?>(null)
+
         /** Low-frequency track metadata, queue, and transport button state. */
         val ui: StateFlow<NowPlayingUiState> =
             combine(
@@ -90,6 +106,33 @@ class NowPlayingViewModel
                     initialValue = SeekUiState(),
                 )
 
+        /** Synchronized or unsynchronized lyrics for the currently active track. */
+        val lyrics: StateFlow<LyricsUiState> =
+            combine(
+                player.currentTrack
+                    .distinctUntilChangedBy { it?.id }
+                    .flatMapLatest { track ->
+                        if (track == null) {
+                            flowOf(0L to TrackLyrics.Unavailable)
+                        } else {
+                            lyricsRepository.observeTrackLyrics(track).map { track.id to it }
+                        }
+                    },
+                isSearchingOnline,
+                lyricsMessageRes,
+            ) { (trackId, trackLyrics), searching, message ->
+                LyricsUiState(
+                    trackId = trackId,
+                    lyrics = trackLyrics,
+                    isSearchingOnline = searching,
+                    messageRes = message,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STATE_TIMEOUT_MS),
+                initialValue = LyricsUiState(),
+            )
+
         fun onPlayPause() {
             player.togglePlayPause()
         }
@@ -107,6 +150,55 @@ class NowPlayingViewModel
             if (durationMs <= 0L) return
             val targetMs = (fraction.coerceIn(0f, 1f) * durationMs).toLong()
             player.seekTo(targetMs)
+        }
+
+        fun onSeekToTimestamp(positionMs: Long) {
+            player.seekTo(positionMs.coerceAtLeast(0L))
+        }
+
+        fun onImportLrcLyrics(rawLrc: String) {
+            val trackId = player.currentTrack.value?.id ?: return
+            viewModelScope.launch {
+                val outcome = lyricsRepository.importLrcLyrics(trackId = trackId, rawLrc = rawLrc)
+                if (outcome is Outcome.Failure) {
+                    lyricsMessageRes.value = outcome.error.toLyricsErrorRes()
+                } else {
+                    lyricsMessageRes.value = null
+                }
+            }
+        }
+
+        fun onFetchOnlineLyrics() {
+            val track = player.currentTrack.value ?: return
+            if (isSearchingOnline.value) return
+            viewModelScope.launch {
+                isSearchingOnline.value = true
+                lyricsMessageRes.value = null
+                try {
+                    when (val outcome = lyricsRepository.fetchOnlineLyrics(track = track, forceRefresh = true)) {
+                        is Outcome.Failure -> lyricsMessageRes.value = outcome.error.toLyricsErrorRes()
+                        is Outcome.Success -> {
+                            if (outcome.value is TrackLyrics.Unavailable) {
+                                lyricsMessageRes.value = R.string.lyrics_unavailable_title
+                            }
+                        }
+                    }
+                } finally {
+                    isSearchingOnline.value = false
+                }
+            }
+        }
+
+        fun onClearCachedLyrics() {
+            val trackId = player.currentTrack.value?.id ?: return
+            viewModelScope.launch {
+                lyricsRepository.clearCachedLyrics(trackId)
+                lyricsMessageRes.value = null
+            }
+        }
+
+        fun onDismissLyricsMessage() {
+            lyricsMessageRes.value = null
         }
 
         fun onToggleFavorite() {
@@ -152,4 +244,13 @@ class NowPlayingViewModel
 
         /** Copies latest live 64-band PCM FFT magnitudes into [destination]; returns false if offloaded/idle. */
         fun readSpectrumBands(destination: FloatArray): Boolean = spectrumBridge.readLatestBands(destination)
+
+        private fun AppError.toLyricsErrorRes(): Int =
+            when (this) {
+                AppError.NetworkFailed -> R.string.error_network_failed
+                AppError.InvalidInput -> R.string.lyrics_import_failed
+                AppError.StorageFailed -> R.string.error_storage_failed
+                AppError.PermissionDenied -> R.string.error_permission_revoked
+                AppError.ScanFailed -> R.string.error_scan_failed
+            }
     }

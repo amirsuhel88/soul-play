@@ -1,7 +1,9 @@
 package com.amir.musicplayer.ui.nowplaying
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.amir.musicplayer.data.local.artwork.AlbumArt
+import com.amir.musicplayer.domain.model.TrackLyrics
 import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.ui.library.TrackUiModel
 
@@ -10,6 +12,22 @@ enum class SheetValue {
     Collapsed,
     Expanded,
 }
+
+/** Sub-panel shown inside the expanded [NowPlayingSheet]. */
+enum class NowPlayingPanel {
+    ARTWORK,
+    QUEUE,
+    LYRICS,
+}
+
+/** Immutable UI state for the interactive Lyrics panel. */
+@Immutable
+data class LyricsUiState(
+    val trackId: Long = 0L,
+    val lyrics: TrackLyrics = TrackLyrics.Unavailable,
+    val isSearchingOnline: Boolean = false,
+    @param:StringRes val messageRes: Int? = null,
+)
 
 /**
  * Low-frequency immutable UI state for the mini-player and expanded Now Playing sheet.
