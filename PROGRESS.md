@@ -5,9 +5,9 @@
 
 ## Project Dashboard
 - **Overall Completion:** 71%
-- **Active Phase:** Phase 6 — Equalizer Integration & Audio Effects (`docs/plan.md` lines `1269–1278`) — Installed & launched on `SM-A528B`; ready to merge & start Phase 7 after confirmation
+- **Active Phase:** Phase 7 — Synchronized Lyrics & Ecosystem Features (`docs/plan.md` lines `1279–1288`) — Ready to start after confirmation
 - **Active Blockers:** None (API 26 emulator/device, Pixel/Xiaomi, Bluetooth headset, Android Auto DHU, and paired watch hardware not present locally for manual matrix checks).
-- **Next Action:** Test EQ/DSP live on `SM-A528B`, merge `feature/phase6-equalizer-effects` into `main`, and confirm starting Phase 7 (`docs/plan.md` lines `1279–1288`).
+- **Next Action:** Confirm starting Phase 7 (`docs/plan.md` lines `1279–1288`), and optionally run manual API 26 / OEM / EQ listening checks.
 
 ## Phase Summary
 
