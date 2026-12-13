@@ -1,14 +1,21 @@
 package com.amir.musicplayer.playback
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,6 +56,7 @@ class PlaybackServiceTest {
     private lateinit var sampleFile: File
     private lateinit var corruptFile: File
     private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var browserFuture: ListenableFuture<MediaBrowser>? = null
 
     @Before
     fun setUp() {
@@ -110,6 +118,10 @@ class PlaybackServiceTest {
                     MediaController.releaseFuture(future)
                 }
                 controllerFuture = null
+                browserFuture?.let { future ->
+                    MediaBrowser.releaseFuture(future)
+                }
+                browserFuture = null
             }
             withContext(Dispatchers.IO) {
                 if (::database.isInitialized) {
@@ -292,6 +304,95 @@ class PlaybackServiceTest {
             }
         }
     }
+
+    @Test
+    fun activePlaybackRunsServiceInForegroundAndStopsWhenPaused() {
+        runBlocking {
+            val controller = connectController()
+            val startedPlaying = CompletableDeferred<Unit>()
+
+            withContext(Dispatchers.Main.immediate) {
+                controller.addListener(
+                    object : Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            if (isPlaying && !startedPlaying.isCompleted) {
+                                startedPlaying.complete(Unit)
+                            }
+                        }
+                    },
+                )
+                controller.setMediaItem(MediaItem.Builder().setMediaId(SAMPLE_TRACK_ID.toString()).build())
+                controller.prepare()
+                controller.play()
+            }
+
+            withTimeout(TEST_TIMEOUT_MS) {
+                startedPlaying.await()
+            }
+
+            withTimeout(TEST_TIMEOUT_MS) {
+                while (!isPlaybackServiceForeground()) {
+                    delay(FOCUS_POLL_STEP_MS)
+                }
+            }
+            assertTrue(isPlaybackServiceForeground())
+
+            withContext(Dispatchers.Main.immediate) {
+                controller.pause()
+            }
+            awaitControllerCondition { !it.isPlaying }
+        }
+    }
+
+    @Test
+    fun mediaBrowserNavigatesRootAndSongsAndRejectsUnknownCommand() {
+        runBlocking {
+            val browser = connectBrowser()
+            val rootResult =
+                withContext(Dispatchers.Main.immediate) {
+                    browser.getLibraryRoot(null).await()
+                }
+            assertEquals(LibraryResult.RESULT_SUCCESS, rootResult.resultCode)
+            assertEquals(MediaLibraryBrowser.ROOT_ID, rootResult.value?.mediaId)
+
+            val foldersResult =
+                withContext(Dispatchers.Main.immediate) {
+                    browser.getChildren(MediaLibraryBrowser.ROOT_ID, 0, 10, null).await()
+                }
+            assertEquals(LibraryResult.RESULT_SUCCESS, foldersResult.resultCode)
+            assertEquals(5, foldersResult.value?.size)
+
+            val unknownCmdResult =
+                withContext(Dispatchers.Main.immediate) {
+                    browser.sendCustomCommand(SessionCommand("com.test.UNKNOWN", Bundle.EMPTY), Bundle.EMPTY).await()
+                }
+            assertEquals(SessionError.ERROR_PERMISSION_DENIED, unknownCmdResult.resultCode)
+
+            val toggleFavoriteResult =
+                withContext(Dispatchers.Main.immediate) {
+                    browser.setMediaItem(MediaItem.Builder().setMediaId(SAMPLE_TRACK_ID.toString()).build())
+                    browser.prepare()
+                    browser.sendCustomCommand(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND, Bundle.EMPTY).await()
+                }
+            assertEquals(SessionResult.RESULT_SUCCESS, toggleFavoriteResult.resultCode)
+        }
+    }
+
+    private fun isPlaybackServiceForeground(): Boolean {
+        val am = targetContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        @Suppress("DEPRECATION")
+        return am.getRunningServices(Int.MAX_VALUE).any { info ->
+            info.service.className == PlaybackService::class.java.name && info.foreground
+        }
+    }
+
+    private suspend fun connectBrowser(): MediaBrowser =
+        withContext(Dispatchers.Main.immediate) {
+            val token = SessionToken(targetContext, ComponentName(targetContext, PlaybackService::class.java))
+            val future = MediaBrowser.Builder(targetContext, token).buildAsync()
+            browserFuture = future
+            future.await()
+        }
 
     private suspend fun connectController(): MediaController =
         withContext(Dispatchers.Main.immediate) {

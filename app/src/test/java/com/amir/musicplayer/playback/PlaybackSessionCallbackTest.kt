@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
@@ -273,6 +274,84 @@ class PlaybackSessionCallbackTest {
                     controller = testControllerInfo(),
                     isForPlayback = true,
                 ).await()
+        }
+
+    @Test
+    fun `onAddMediaItems resolves voice search query from RequestMetadata`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value =
+                        listOf(
+                            aTrack(id = 1L, title = "Starlight", artistName = "Muse"),
+                            aTrack(id = 2L, title = "Moonwalk", artistName = "Other"),
+                        )
+                }
+            val callback = createCallback(repo = repo)
+            val voiceItem =
+                MediaItem
+                    .Builder()
+                    .setRequestMetadata(
+                        MediaItem.RequestMetadata
+                            .Builder()
+                            .setSearchQuery("Starlight")
+                            .build(),
+                    ).build()
+
+            val resolved =
+                callback
+                    .onAddMediaItems(
+                        mediaSession = session,
+                        controller = testControllerInfo(),
+                        mediaItems = listOf(voiceItem),
+                    ).await()
+
+            assertEquals(listOf("1"), resolved.map { it.mediaId })
+        }
+
+    @Test
+    fun `library browse and search reject untrusted controllers and page trusted results`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 1L, title = "Alpha"), aTrack(id = 2L, title = "Beta"))
+                }
+            val callback = createCallback(repo = repo)
+
+            val untrustedRoot =
+                callback
+                    .onGetLibraryRoot(
+                        session = session,
+                        browser = testControllerInfo(packageName = "com.evil.app", isTrusted = false),
+                        params = null,
+                    ).await()
+            assertEquals(SessionError.ERROR_PERMISSION_DENIED, untrustedRoot.resultCode)
+
+            val childrenResult =
+                callback
+                    .onGetChildren(
+                        session = session,
+                        browser = testControllerInfo(),
+                        parentId = MediaLibraryBrowser.ID_SONGS,
+                        page = 0,
+                        pageSize = 1,
+                        params = null,
+                    ).await()
+            assertEquals(LibraryResult.RESULT_SUCCESS, childrenResult.resultCode)
+            assertEquals(listOf("1"), childrenResult.value?.map { it.mediaId })
+
+            val searchResult =
+                callback
+                    .onGetSearchResult(
+                        session = session,
+                        browser = testControllerInfo(),
+                        query = "Beta",
+                        page = 0,
+                        pageSize = 10,
+                        params = null,
+                    ).await()
+            assertEquals(LibraryResult.RESULT_SUCCESS, searchResult.resultCode)
+            assertEquals(listOf("2"), searchResult.value?.map { it.mediaId })
         }
 
     private fun TestScope.createCallback(
