@@ -166,8 +166,10 @@ private fun MiniPlayerContentRow(
 @Composable
 internal fun ExpandedPlayerTopBar(
     interactive: Boolean,
+    showLyrics: Boolean,
     showQueue: Boolean,
     onCollapse: () -> Unit,
+    onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -187,17 +189,31 @@ internal fun ExpandedPlayerTopBar(
                 contentDescription = stringResource(R.string.now_playing_collapse_action),
             )
         }
-        IconButton(onClick = onToggleQueue, enabled = interactive) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = stringResource(R.string.now_playing_queue_cd),
-                tint =
-                    if (showQueue) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onToggleLyrics, enabled = interactive) {
+                Icon(
+                    imageVector = Icons.Rounded.Lyrics,
+                    contentDescription = stringResource(R.string.now_playing_lyrics_cd),
+                    tint =
+                        if (showLyrics) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
+            }
+            IconButton(onClick = onToggleQueue, enabled = interactive) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                    contentDescription = stringResource(R.string.now_playing_queue_cd),
+                    tint =
+                        if (showQueue) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
+            }
         }
         IconButton(onClick = onMoreClick, enabled = interactive) {
             Icon(

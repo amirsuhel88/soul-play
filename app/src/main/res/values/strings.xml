@@ -132,7 +132,6 @@
     <string name="now_playing_lyrics_cd">Lyrics</string>
     <string name="now_playing_equalizer_cd">Equalizer</string>
     <string name="now_playing_more_cd">More options</string>
-    <string name="now_playing_lyrics_coming_soon">Synchronized lyrics are coming in a future update</string>
     <string name="visualizer_seek_cd">Audio waveform scrubber</string>
 
     <!-- Equalizer & Audio Effects (Phase 6) -->
@@ -209,6 +208,22 @@
     <string name="settings_online_lyrics">Fetch online lyrics (LRCLIB)</string>
     <string name="settings_online_lyrics_desc">Look up synced lyrics online only when local tags and .lrc files are missing</string>
     <string name="error_network_failed">Network request failed. Check your connection and try again.</string>
+    <string name="lyrics_panel_title">Lyrics</string>
+    <string name="lyrics_resume_sync">Sync to song</string>
+    <string name="lyrics_unavailable_title">No lyrics found</string>
+    <string name="lyrics_unavailable_subtitle">Import an .lrc file or search LRCLIB for synchronized lyrics</string>
+    <string name="lyrics_import_lrc">Import .lrc</string>
+    <string name="lyrics_search_online">Search online</string>
+    <string name="lyrics_searching_online">Searching LRCLIB…</string>
+    <string name="lyrics_clear_cached">Remove imported</string>
+    <string name="lyrics_source_embedded_synced">Embedded Synced</string>
+    <string name="lyrics_source_embedded_unsynced">Embedded</string>
+    <string name="lyrics_source_sidecar">Local .lrc</string>
+    <string name="lyrics_source_imported">Imported .lrc</string>
+    <string name="lyrics_source_lrclib">LRCLIB</string>
+    <string name="lyrics_unsynced_notice">Unsynchronized lyrics</string>
+    <string name="lyrics_line_seek_cd">Jump to %1$s: %2$s</string>
+    <string name="lyrics_import_failed">Could not read that lyrics file.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_about_version">Soul Play %1$s</string>
     <string name="settings_about_privacy">Offline-first local music player. Zero tracking or background network access.</string>

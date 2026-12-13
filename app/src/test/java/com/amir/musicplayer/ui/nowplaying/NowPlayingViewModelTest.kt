@@ -1,11 +1,15 @@
 package com.amir.musicplayer.ui.nowplaying
 
 import app.cash.turbine.test
+import com.amir.musicplayer.domain.model.LyricLine
+import com.amir.musicplayer.domain.model.LyricsSource
+import com.amir.musicplayer.domain.model.TrackLyrics
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PcmSpectrumBridge
 import com.amir.musicplayer.playback.PositionState
 import com.amir.musicplayer.playback.RepeatMode
 import com.amir.musicplayer.testing.FakeLibraryRepository
+import com.amir.musicplayer.testing.FakeLyricsRepository
 import com.amir.musicplayer.testing.FakePlayerController
 import com.amir.musicplayer.testing.FakeSettingsRepository
 import com.amir.musicplayer.testing.MainDispatcherRule
@@ -33,14 +37,7 @@ class NowPlayingViewModelTest {
             val track2 = aTrack(id = 2L, title = "Solstice", durationMs = 180_000L, isFavorite = true)
             val repo = FakeLibraryRepository().apply { tracksFlow.value = listOf(track1, track2) }
             val player = FakePlayerController()
-            val settings = FakeSettingsRepository()
-            val vm =
-                NowPlayingViewModel(
-                    player = player,
-                    toggleFavorite = ToggleFavoriteUseCase(repo),
-                    spectrumBridge = PcmSpectrumBridge(),
-                    settingsRepository = settings,
-                )
+            val vm = createViewModel(repo = repo, player = player)
 
             vm.ui.test {
                 val initial = awaitItem()
@@ -97,4 +94,55 @@ class NowPlayingViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `observes track lyrics and supports timestamp seek and online lookup`() =
+        runTest {
+            val track1 = aTrack(id = 1L, title = "Aurora", durationMs = 200_000L)
+            val repo = FakeLibraryRepository().apply { tracksFlow.value = listOf(track1) }
+            val player = FakePlayerController()
+            val lyricsRepo =
+                FakeLyricsRepository(
+                    initialLyrics =
+                        mapOf(
+                            1L to
+                                TrackLyrics.Synchronized(
+                                    lines = listOf(LyricLine(1_000L, "Aurora line")),
+                                    source = LyricsSource.SIDECAR_LRC,
+                                ),
+                        ),
+                )
+            val vm =
+                NowPlayingViewModel(
+                    player = player,
+                    toggleFavorite = ToggleFavoriteUseCase(repo),
+                    spectrumBridge = PcmSpectrumBridge(),
+                    lyricsRepository = lyricsRepo,
+                    settingsRepository = FakeSettingsRepository(),
+                )
+
+            player.play(listOf(track1), startIndex = 0)
+            vm.onSeekToTimestamp(12_345L)
+            assertEquals(12_345L, player.lastSeekMs)
+
+            vm.lyrics.test {
+                val item = expectMostRecentItem()
+                assertEquals(1L, item.trackId)
+                assertTrue(item.lyrics is TrackLyrics.Synchronized)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    private fun createViewModel(
+        repo: FakeLibraryRepository,
+        player: FakePlayerController,
+        lyricsRepository: FakeLyricsRepository = FakeLyricsRepository(),
+    ): NowPlayingViewModel =
+        NowPlayingViewModel(
+            player = player,
+            toggleFavorite = ToggleFavoriteUseCase(repo),
+            spectrumBridge = PcmSpectrumBridge(),
+            lyricsRepository = lyricsRepository,
+            settingsRepository = FakeSettingsRepository(),
+        )
 }
