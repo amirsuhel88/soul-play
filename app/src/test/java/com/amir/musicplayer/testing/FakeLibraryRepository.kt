@@ -36,6 +36,9 @@ class FakeLibraryRepository : LibraryRepository {
 
     override fun observeTracks(): Flow<List<Track>> = tracksFlow
 
+    override fun observeFavoriteTracks(): Flow<List<Track>> =
+        tracksFlow.map { tracks -> tracks.filter { it.isFavorite } }
+
     override fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> =
         tracksFlow.map { tracks -> tracks.filter { it.albumId == albumId } }
 

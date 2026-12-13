@@ -41,6 +41,9 @@ class PlaybackSessionCallback
         private val mediaLibraryBrowser: MediaLibraryBrowser,
         @param:MainApplicationScope private val scope: CoroutineScope,
     ) : MediaLibraryService.MediaLibrarySession.Callback {
+        internal var queueMetadataListener: ((Boolean, List<Long>) -> Unit)? = null
+        internal var clientQueueModifiedListener: (() -> Unit)? = null
+
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -55,6 +58,7 @@ class PlaybackSessionCallback
                 MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                     .buildUpon()
                     .add(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND)
+                    .add(PlaybackSessionCommands.SYNC_QUEUE_METADATA_COMMAND)
                     .build()
             return MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session)
@@ -95,6 +99,15 @@ class PlaybackSessionCallback
                             }
                         }
                     }
+                PlaybackSessionCommands.ACTION_SYNC_QUEUE_METADATA -> {
+                    val (shuffleEnabled, originalIds) =
+                        PlaybackSessionCommands.parseQueueMetadataBundle(args)
+                    session.setSessionExtras(
+                        PlaybackSessionCommands.buildQueueMetadataBundle(shuffleEnabled, originalIds),
+                    )
+                    queueMetadataListener?.invoke(shuffleEnabled, originalIds)
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 else -> {
                     Timber.w(
                         "Ignoring unknown custom command %s from %s",
@@ -110,10 +123,12 @@ class PlaybackSessionCallback
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> =
-            scope.future {
+        ): ListenableFuture<List<MediaItem>> {
+            clientQueueModifiedListener?.invoke()
+            return scope.future {
                 resolveMediaItems(mediaItems)
             }
+        }
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -121,49 +136,73 @@ class PlaybackSessionCallback
             mediaItems: List<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            scope.future {
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            clientQueueModifiedListener?.invoke()
+            return scope.future {
                 resolveMediaItemsWithStartPosition(
                     mediaItems = mediaItems,
                     startIndex = startIndex,
                     startPositionMs = startPositionMs,
                 )
             }
+        }
 
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            scope.future {
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            clientQueueModifiedListener?.invoke()
+            return scope.future {
                 if (!isTrustedController(context.packageName, controller)) {
                     throw SecurityException("Untrusted controller cannot resume playback")
                 }
                 val saved =
                     playbackResumptionStore.read()
                         ?: throw UnsupportedOperationException("No saved queue to resume")
-                val tracksById = libraryRepository.getTracksByIds(saved.trackIds)
-                val resolved = ArrayList<MediaItem>(saved.trackIds.size)
-                var adjustedStartIndex = 0
-                saved.trackIds.forEachIndexed { index, trackId ->
-                    val track = tracksById[trackId]
-                    if (track != null) {
-                        if (index < saved.startIndex) {
-                            adjustedStartIndex += 1
-                        }
-                        resolved += track.toMediaItem()
-                    }
-                }
-                if (resolved.isEmpty()) {
-                    throw UnsupportedOperationException("Saved tracks are no longer available")
-                }
-                val safeStartIndex = adjustedStartIndex.coerceIn(0, resolved.lastIndex)
-                MediaSession.MediaItemsWithStartPosition(
-                    resolved,
-                    safeStartIndex,
-                    saved.startPositionMs.coerceAtLeast(0L),
-                )
+                applyResumptionSnapshot(mediaSession = mediaSession, saved = saved)
             }
+        }
+
+        private suspend fun applyResumptionSnapshot(
+            mediaSession: MediaSession,
+            saved: SavedPlaybackQueue,
+        ): MediaSession.MediaItemsWithStartPosition {
+            val tracksById = libraryRepository.getTracksByIds(saved.trackIds)
+            val resolved = ArrayList<MediaItem>(saved.trackIds.size)
+            var adjustedStartIndex = 0
+            saved.trackIds.forEachIndexed { index, trackId ->
+                val track = tracksById[trackId]
+                if (track != null) {
+                    if (index < saved.startIndex) {
+                        adjustedStartIndex += 1
+                    }
+                    resolved += track.toMediaItem()
+                }
+            }
+            if (resolved.isEmpty()) {
+                throw UnsupportedOperationException("Saved tracks are no longer available")
+            }
+            val currentMatchIndex =
+                saved.currentTrackId?.let { id ->
+                    resolved.indexOfFirst { it.mediaId.toLongOrNull() == id }.takeIf { it >= 0 }
+                }
+            val safeStartIndex = currentMatchIndex ?: adjustedStartIndex.coerceIn(0, resolved.lastIndex)
+            val resolvedOriginalIds = saved.originalTrackIds.filter { it in tracksById }
+            mediaSession.player.repeatMode = saved.repeatMode.toPlayerRepeatMode()
+            mediaSession.setSessionExtras(
+                PlaybackSessionCommands.buildQueueMetadataBundle(
+                    shuffleEnabled = saved.shuffleEnabled,
+                    originalTrackIds = resolvedOriginalIds,
+                ),
+            )
+            queueMetadataListener?.invoke(saved.shuffleEnabled, resolvedOriginalIds)
+            return MediaSession.MediaItemsWithStartPosition(
+                resolved,
+                safeStartIndex,
+                saved.startPositionMs.coerceAtLeast(0L),
+            )
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibraryService.MediaLibrarySession,

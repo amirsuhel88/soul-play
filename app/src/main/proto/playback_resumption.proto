@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+option java_package = "com.amir.musicplayer.data.local.proto";
+option java_multiple_files = true;
+
+enum ProtoRepeatMode {
+  PROTO_REPEAT_MODE_OFF = 0;
+  PROTO_REPEAT_MODE_ONE = 1;
+  PROTO_REPEAT_MODE_ALL = 2;
+}
+
+message PlaybackResumptionProto {
+  repeated int64 active_queue_track_ids = 1;
+  repeated int64 original_queue_track_ids = 2;
+  int64 current_track_id = 3;
+  int32 start_index = 4;
+  int64 position_ms = 5;
+  ProtoRepeatMode repeat_mode = 6;
+  bool shuffle_enabled = 7;
+}

@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -16,6 +17,7 @@ import androidx.media3.test.utils.FakePlayer
 import androidx.test.core.app.ApplicationProvider
 import com.amir.musicplayer.testing.FakeLibraryRepository
 import com.amir.musicplayer.testing.FakePlaybackResumptionStore
+import com.amir.musicplayer.testing.FakePlaylistRepository
 import com.amir.musicplayer.testing.aTrack
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.guava.await
@@ -54,7 +56,7 @@ class PlaybackSessionCallbackTest {
                         context = appContext,
                         libraryRepository = repo,
                         playbackResumptionStore = FakePlaybackResumptionStore(),
-                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+                        mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo, FakePlaylistRepository()),
                         scope = TestScope(UnconfinedTestDispatcher()),
                     ),
                 ).setId(UUID.randomUUID().toString())
@@ -263,6 +265,61 @@ class PlaybackSessionCallbackTest {
             assertEquals(45_000L, result.startPositionMs)
         }
 
+    @Test
+    fun `onPlaybackResumption restores repeat mode, shuffle metadata, and currentTrackId`() =
+        runTest {
+            val repo =
+                FakeLibraryRepository().apply {
+                    tracksFlow.value = listOf(aTrack(id = 20L), aTrack(id = 30L))
+                }
+            val resumptionStore =
+                FakePlaybackResumptionStore(
+                    SavedPlaybackQueue(
+                        trackIds = listOf(10L, 30L, 20L),
+                        startIndex = 0,
+                        startPositionMs = 18_500L,
+                        currentTrackId = 20L,
+                        originalTrackIds = listOf(10L, 20L, 30L),
+                        repeatMode = RepeatMode.One,
+                        shuffleEnabled = true,
+                    ),
+                )
+            val player = FakePlayer()
+            val localSession =
+                MediaSession
+                    .Builder(appContext, player)
+                    .setId(UUID.randomUUID().toString())
+                    .build()
+            try {
+                var syncedShuffle: Boolean? = null
+                var syncedOriginal: List<Long>? = null
+                val callback =
+                    createCallback(repo = repo, resumptionStore = resumptionStore).apply {
+                        queueMetadataListener = { shuffle, original ->
+                            syncedShuffle = shuffle
+                            syncedOriginal = original
+                        }
+                    }
+
+                val result =
+                    callback
+                        .onPlaybackResumption(
+                            mediaSession = localSession,
+                            controller = testControllerInfo(),
+                            isForPlayback = false,
+                        ).await()
+
+                assertEquals(listOf("30", "20"), result.mediaItems.map { it.mediaId })
+                assertEquals(1, result.startIndex)
+                assertEquals(18_500L, result.startPositionMs)
+                assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
+                assertEquals(true, syncedShuffle)
+                assertEquals(listOf(20L, 30L), syncedOriginal)
+            } finally {
+                localSession.release()
+            }
+        }
+
     @Test(expected = UnsupportedOperationException::class)
     fun `onPlaybackResumption fails when no queue is saved`() =
         runTest {
@@ -362,7 +419,7 @@ class PlaybackSessionCallbackTest {
             context = appContext,
             libraryRepository = repo,
             playbackResumptionStore = resumptionStore,
-            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo),
+            mediaLibraryBrowser = MediaLibraryBrowser(appContext, repo, FakePlaylistRepository()),
             scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
         )
 

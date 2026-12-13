@@ -12,6 +12,9 @@ sealed interface AppError {
 
     /** Local database or preferences persistence failed. */
     data object StorageFailed : AppError
+
+    /** Supplied input failed validation (for example, an empty playlist name). */
+    data object InvalidInput : AppError
 }
 
 /**

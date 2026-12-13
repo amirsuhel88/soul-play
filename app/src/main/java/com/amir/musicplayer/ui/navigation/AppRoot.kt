@@ -41,6 +41,8 @@ import com.amir.musicplayer.ui.library.LibraryRoute
 import com.amir.musicplayer.ui.library.LibraryViewModel
 import com.amir.musicplayer.ui.nowplaying.NowPlayingSheet
 import com.amir.musicplayer.ui.permission.NotificationPermissionEffect
+import com.amir.musicplayer.ui.playlist.FavoritesDetailRoute
+import com.amir.musicplayer.ui.playlist.PlaylistDetailRoute
 import com.amir.musicplayer.ui.settings.SettingsRoute
 import com.amir.musicplayer.ui.theme.NowPlayingTheme
 import com.amir.musicplayer.ui.theme.ThemeUiState
@@ -139,6 +141,8 @@ private fun AppNavGraph(
                 onAlbumClick = { albumId -> navController.navigate(AlbumRoute(albumId)) },
                 onArtistClick = { artistId -> navController.navigate(ArtistRoute(artistId)) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
+                onFavoritesClick = { navController.navigate(FavoritesRoute) },
+                onPlaylistClick = { playlistId -> navController.navigate(PlaylistRoute(playlistId)) },
                 viewModel = libraryViewModel,
             )
         }
@@ -161,9 +165,15 @@ private fun AppNavGraph(
             )
         }
         composable<PlaylistRoute> {
-            PlaceholderFeatureScreen(
-                title = stringResource(R.string.library_tab_playlists),
-                message = stringResource(R.string.library_playlists_coming_soon_body),
+            PlaylistDetailRoute(
+                bottomContentPadding = bottomContentPadding,
+                onBack = navController::popBackStack,
+            )
+        }
+        composable<FavoritesRoute> {
+            FavoritesDetailRoute(
+                bottomContentPadding = bottomContentPadding,
+                snackbarHostState = snackbarHostState,
                 onBack = navController::popBackStack,
             )
         }

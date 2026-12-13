@@ -72,6 +72,15 @@ class NowPlayingViewModelTest {
                 vm.onPrevious()
                 assertEquals(1, player.previousCalls)
 
+                vm.onMoveQueueItem(0, 1)
+                assertEquals(0 to 1, player.lastMovedIndices)
+
+                vm.onReshuffleQueue()
+                assertEquals(1, player.reshuffleCalls)
+
+                vm.onRemoveQueueItem(0)
+                assertEquals(0, player.lastRemovedIndex)
+
                 cancelAndIgnoreRemainingEvents()
             }
 

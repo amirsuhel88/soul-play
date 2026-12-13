@@ -21,6 +21,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.amir.musicplayer.data.local.db.AppDatabase
+import com.amir.musicplayer.data.local.db.DatabaseMigrations
 import com.amir.musicplayer.data.local.db.entity.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CompletableDeferred
@@ -69,7 +70,8 @@ class PlaybackServiceTest {
                         targetContext,
                         AppDatabase::class.java,
                         "soul_play_library.db",
-                    ).build()
+                    ).addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                    .build()
 
             withContext(Dispatchers.IO) {
                 val assets = instrumentation.context.assets
@@ -113,12 +115,19 @@ class PlaybackServiceTest {
             withContext(Dispatchers.Main.immediate) {
                 controllerFuture?.let { future ->
                     if (future.isDone && !future.isCancelled) {
-                        future.get().stop()
+                        val controller = future.get()
+                        controller.stop()
+                        controller.clearMediaItems()
                     }
                     MediaController.releaseFuture(future)
                 }
                 controllerFuture = null
                 browserFuture?.let { future ->
+                    if (future.isDone && !future.isCancelled) {
+                        val browser = future.get()
+                        browser.stop()
+                        browser.clearMediaItems()
+                    }
                     MediaBrowser.releaseFuture(future)
                 }
                 browserFuture = null
@@ -136,6 +145,7 @@ class PlaybackServiceTest {
                 if (::corruptFile.isInitialized) {
                     corruptFile.delete()
                 }
+                File(targetContext.filesDir, "datastore/playback_resumption.pb").delete()
             }
         }
     }
@@ -368,10 +378,21 @@ class PlaybackServiceTest {
                 }
             assertEquals(SessionError.ERROR_PERMISSION_DENIED, unknownCmdResult.resultCode)
 
+            withContext(Dispatchers.Main.immediate) {
+                browser.setMediaItem(MediaItem.Builder().setMediaId(SAMPLE_TRACK_ID.toString()).build())
+                browser.prepare()
+            }
+            withTimeout(TEST_TIMEOUT_MS) {
+                while (
+                    withContext(Dispatchers.Main.immediate) {
+                        browser.currentMediaItem?.mediaId != SAMPLE_TRACK_ID.toString()
+                    }
+                ) {
+                    delay(FOCUS_POLL_STEP_MS)
+                }
+            }
             val toggleFavoriteResult =
                 withContext(Dispatchers.Main.immediate) {
-                    browser.setMediaItem(MediaItem.Builder().setMediaId(SAMPLE_TRACK_ID.toString()).build())
-                    browser.prepare()
                     browser.sendCustomCommand(PlaybackSessionCommands.TOGGLE_FAVORITE_COMMAND, Bundle.EMPTY).await()
                 }
             assertEquals(SessionResult.RESULT_SUCCESS, toggleFavoriteResult.resultCode)

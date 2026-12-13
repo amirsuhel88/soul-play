@@ -44,6 +44,18 @@ class FakePlayerController : PlayerController {
         private set
     var lastShuffleEnabled: Boolean? = null
         private set
+    var playNextTracks: MutableList<Track> = mutableListOf()
+        private set
+    var addedToQueueTracks: MutableList<Track> = mutableListOf()
+        private set
+    var lastMovedIndices: Pair<Int, Int>? = null
+        private set
+    var lastRemovedIndex: Int? = null
+        private set
+    var reshuffleCalls: Int = 0
+        private set
+    var lastSelectedQueueIndex: Int? = null
+        private set
 
     fun emitError(error: PlaybackError) {
         errorChannel.trySend(error)
@@ -100,5 +112,66 @@ class FakePlayerController : PlayerController {
     override fun setShuffleEnabled(enabled: Boolean) {
         lastShuffleEnabled = enabled
         stateFlow.value = stateFlow.value.copy(shuffleEnabled = enabled)
+    }
+
+    override fun playNext(track: Track) {
+        playNextTracks += track
+        val current = queueFlow.value.toMutableList()
+        if (current.isEmpty()) {
+            play(listOf(track), startIndex = 0)
+        } else {
+            val insertAt = (stateFlow.value.currentIndex + 1).coerceIn(0, current.size)
+            current.add(insertAt, track)
+            queueFlow.value = current
+            stateFlow.value = stateFlow.value.copy(queueSize = current.size)
+        }
+    }
+
+    override fun addToQueue(track: Track) {
+        addedToQueueTracks += track
+        val current = queueFlow.value.toMutableList()
+        if (current.isEmpty()) {
+            play(listOf(track), startIndex = 0)
+        } else {
+            current.add(track)
+            queueFlow.value = current
+            stateFlow.value = stateFlow.value.copy(queueSize = current.size)
+        }
+    }
+
+    override fun moveQueueItem(
+        fromIndex: Int,
+        toIndex: Int,
+    ) {
+        lastMovedIndices = fromIndex to toIndex
+        val current = queueFlow.value.toMutableList()
+        if (fromIndex in current.indices && toIndex in current.indices && fromIndex != toIndex) {
+            val moved = current.removeAt(fromIndex)
+            current.add(toIndex, moved)
+            queueFlow.value = current
+        }
+    }
+
+    override fun removeQueueItem(index: Int) {
+        lastRemovedIndex = index
+        val current = queueFlow.value.toMutableList()
+        if (index in current.indices) {
+            current.removeAt(index)
+            queueFlow.value = current
+            stateFlow.value = stateFlow.value.copy(queueSize = current.size)
+        }
+    }
+
+    override fun reshuffleQueue() {
+        reshuffleCalls += 1
+    }
+
+    override fun selectQueueIndex(index: Int) {
+        lastSelectedQueueIndex = index
+        val current = queueFlow.value
+        if (index in current.indices) {
+            currentTrackFlow.value = current[index]
+            stateFlow.value = stateFlow.value.copy(currentIndex = index)
+        }
     }
 }

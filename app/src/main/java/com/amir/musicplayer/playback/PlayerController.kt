@@ -30,6 +30,27 @@ interface PlayerController {
         startPositionMs: Long = 0L,
     )
 
+    /** Inserts [track] immediately after the currently playing track (or plays it if idle). */
+    fun playNext(track: Track)
+
+    /** Appends [track] to the end of the active queue (or plays it if idle). */
+    fun addToQueue(track: Track)
+
+    /** Moves the queue item at [fromIndex] to [toIndex]. */
+    fun moveQueueItem(
+        fromIndex: Int,
+        toIndex: Int,
+    )
+
+    /** Removes the queue item at [index]. */
+    fun removeQueueItem(index: Int)
+
+    /** Re-shuffles upcoming queue items while preserving played history. */
+    fun reshuffleQueue()
+
+    /** Jumps playback to [index] inside the active queue without replacing queue history. */
+    fun selectQueueIndex(index: Int)
+
     /** Toggles playback, restarting from index 0 if the queue is currently ended. */
     fun togglePlayPause()
 

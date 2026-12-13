@@ -18,6 +18,9 @@ interface LibraryRepository {
     /** Emits all indexed tracks sorted by title with joined favorite state. */
     fun observeTracks(): Flow<List<Track>>
 
+    /** Emits all favorited tracks ordered by most recently favorited first. */
+    fun observeFavoriteTracks(): Flow<List<Track>>
+
     /** Emits tracks belonging to [albumId] ordered by disc and track number. */
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>>
 

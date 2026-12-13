@@ -42,13 +42,17 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -62,11 +66,31 @@ import com.amir.musicplayer.R
 import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.ui.navigation.AppLayout
 import com.amir.musicplayer.ui.navigation.rememberAppLayout
+import com.amir.musicplayer.ui.playlist.AddToPlaylistSheet
+import com.amir.musicplayer.ui.playlist.CreatePlaylistDialog
+import com.amir.musicplayer.ui.playlist.DeletePlaylistDialog
+import com.amir.musicplayer.ui.playlist.RenamePlaylistDialog
+import com.amir.musicplayer.ui.playlist.TrackOptionsSheet
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
 import kotlinx.coroutines.launch
 
 private val SCREEN_PADDING = 16.dp
 private val ITEM_SPACING = 12.dp
+
+/**
+ * Grouped playlist callbacks for [LibraryScreen] to keep parameter counts concise.
+ */
+@Immutable
+data class LibraryPlaylistActions(
+    val onFavoritesClick: () -> Unit = {},
+    val onPlaylistClick: (Long) -> Unit = {},
+    val onCreatePlaylist: (title: String, initialTrackId: Long?) -> Unit = { _, _ -> },
+    val onRenamePlaylist: (playlistId: Long, title: String) -> Unit = { _, _ -> },
+    val onDeletePlaylist: (playlistId: Long) -> Unit = {},
+    val onAddTrackToPlaylist: (playlistId: Long, playlistTitle: String, trackId: Long) -> Unit = { _, _, _ -> },
+    val onPlayNext: (Long) -> Unit = {},
+    val onAddToQueue: (Long) -> Unit = {},
+)
 
 /**
  * Stateful route connecting [LibraryViewModel] to the Material 3 library screen.
@@ -79,10 +103,21 @@ fun LibraryRoute(
     onArtistClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onFavoritesClick: () -> Unit = {},
+    onPlaylistClick: (Long) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val appLayout = rememberAppLayout()
+    val resources = LocalResources.current
+
+    LaunchedEffect(viewModel, resources) {
+        viewModel.playlistMessageEvents.collect { toast ->
+            snackbarHostState.showSnackbar(
+                message = resources.getString(toast.messageRes, toast.playlistTitle),
+            )
+        }
+    }
 
     LibraryScreen(
         uiState = uiState,
@@ -98,6 +133,17 @@ fun LibraryRoute(
         onAlbumClick = onAlbumClick,
         onArtistClick = onArtistClick,
         onOpenSettings = onOpenSettings,
+        playlistActions =
+            LibraryPlaylistActions(
+                onFavoritesClick = onFavoritesClick,
+                onPlaylistClick = onPlaylistClick,
+                onCreatePlaylist = viewModel::onCreatePlaylist,
+                onRenamePlaylist = viewModel::onRenamePlaylist,
+                onDeletePlaylist = viewModel::onDeletePlaylist,
+                onAddTrackToPlaylist = viewModel::onAddTrackToPlaylist,
+                onPlayNext = viewModel::onPlayNext,
+                onAddToQueue = viewModel::onAddToQueue,
+            ),
         modifier = modifier,
     )
 }
@@ -122,8 +168,79 @@ fun LibraryScreen(
     onArtistClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    playlistActions: LibraryPlaylistActions = LibraryPlaylistActions(),
 ) {
     val readyState = uiState as? LibraryUiState.Ready
+    val overlayState = remember { LibraryOverlayState() }
+
+    LibraryScaffold(
+        uiState = uiState,
+        readyState = readyState,
+        appLayout = appLayout,
+        bottomContentPadding = bottomContentPadding,
+        snackbarHostState = snackbarHostState,
+        onSelectTab = onSelectTab,
+        onSearchQueryChange = onSearchQueryChange,
+        onSearchExpandedChange = onSearchExpandedChange,
+        onRescan = onRescan,
+        onToggleFavorite = onToggleFavorite,
+        onTrackClick = onTrackClick,
+        onTrackMoreClick = { track -> overlayState.optionsTrack = track },
+        onAlbumClick = onAlbumClick,
+        onArtistClick = onArtistClick,
+        onOpenSettings = onOpenSettings,
+        onFavoritesClick = playlistActions.onFavoritesClick,
+        onPlaylistClick = playlistActions.onPlaylistClick,
+        onNewPlaylistClick = {
+            overlayState.pendingTrackForNewPlaylist = null
+            overlayState.showCreateDialog = true
+        },
+        onRenamePlaylistClick = { playlist -> overlayState.renamingPlaylist = playlist },
+        onDeletePlaylistClick = { playlist -> overlayState.deletingPlaylist = playlist },
+        modifier = modifier,
+    )
+
+    LibraryPlaylistOverlays(
+        playlists = readyState?.playlists.orEmpty(),
+        overlayState = overlayState,
+        playlistActions = playlistActions,
+    )
+}
+
+private class LibraryOverlayState {
+    var showCreateDialog by mutableStateOf(false)
+    var pendingTrackForNewPlaylist by mutableStateOf<TrackUiModel?>(null)
+    var renamingPlaylist by mutableStateOf<PlaylistUiModel?>(null)
+    var deletingPlaylist by mutableStateOf<PlaylistUiModel?>(null)
+    var optionsTrack by mutableStateOf<TrackUiModel?>(null)
+    var addingTrackToPlaylist by mutableStateOf<TrackUiModel?>(null)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryScaffold(
+    uiState: LibraryUiState,
+    readyState: LibraryUiState.Ready?,
+    appLayout: AppLayout,
+    bottomContentPadding: Dp,
+    snackbarHostState: SnackbarHostState,
+    onSelectTab: (LibraryTab) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchExpandedChange: (Boolean) -> Unit,
+    onRescan: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
+    onAlbumClick: (Long) -> Unit,
+    onArtistClick: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    onFavoritesClick: () -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+    onRenamePlaylistClick: (PlaylistUiModel) -> Unit,
+    onDeletePlaylistClick: (PlaylistUiModel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = {
@@ -151,14 +268,118 @@ fun LibraryScreen(
             onRescan = onRescan,
             onToggleFavorite = onToggleFavorite,
             onTrackClick = onTrackClick,
+            onTrackMoreClick = onTrackMoreClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,
+            onFavoritesClick = onFavoritesClick,
+            onPlaylistClick = onPlaylistClick,
+            onNewPlaylistClick = onNewPlaylistClick,
+            onRenamePlaylistClick = onRenamePlaylistClick,
+            onDeletePlaylistClick = onDeletePlaylistClick,
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
         )
     }
+}
+
+@Composable
+private fun PlaylistManagementDialogs(
+    showCreateDialog: Boolean,
+    pendingTrackForNewPlaylist: TrackUiModel?,
+    renamingPlaylist: PlaylistUiModel?,
+    deletingPlaylist: PlaylistUiModel?,
+    playlistActions: LibraryPlaylistActions,
+    onDismissCreate: () -> Unit,
+    onDismissRename: () -> Unit,
+    onDismissDelete: () -> Unit,
+) {
+    if (showCreateDialog) {
+        CreatePlaylistDialog(
+            onDismiss = onDismissCreate,
+            onConfirm = { title ->
+                playlistActions.onCreatePlaylist(title, pendingTrackForNewPlaylist?.id)
+                onDismissCreate()
+            },
+        )
+    }
+    renamingPlaylist?.let { playlist ->
+        RenamePlaylistDialog(
+            currentTitle = playlist.title,
+            onDismiss = onDismissRename,
+            onConfirm = { title ->
+                playlistActions.onRenamePlaylist(playlist.id, title)
+                onDismissRename()
+            },
+        )
+    }
+    deletingPlaylist?.let { playlist ->
+        DeletePlaylistDialog(
+            playlistTitle = playlist.title,
+            onDismiss = onDismissDelete,
+            onConfirm = {
+                playlistActions.onDeletePlaylist(playlist.id)
+                onDismissDelete()
+            },
+        )
+    }
+}
+
+@Composable
+private fun LibraryPlaylistOverlays(
+    playlists: List<PlaylistUiModel>,
+    overlayState: LibraryOverlayState,
+    playlistActions: LibraryPlaylistActions,
+) {
+    overlayState.optionsTrack?.let { track ->
+        TrackOptionsSheet(
+            trackTitle = track.title,
+            onPlayNext = {
+                playlistActions.onPlayNext(track.id)
+                overlayState.optionsTrack = null
+            },
+            onAddToQueue = {
+                playlistActions.onAddToQueue(track.id)
+                overlayState.optionsTrack = null
+            },
+            onAddToPlaylist = {
+                overlayState.optionsTrack = null
+                overlayState.addingTrackToPlaylist = track
+            },
+            onDismiss = { overlayState.optionsTrack = null },
+        )
+    }
+    overlayState.addingTrackToPlaylist?.let { track ->
+        AddToPlaylistSheet(
+            trackTitle = track.title,
+            playlists = playlists,
+            onSelectPlaylist = { playlistId ->
+                val title = playlists.firstOrNull { it.id == playlistId }?.title.orEmpty()
+                playlistActions.onAddTrackToPlaylist(playlistId, title, track.id)
+                overlayState.addingTrackToPlaylist = null
+            },
+            onCreateNewPlaylist = {
+                overlayState.addingTrackToPlaylist = null
+                overlayState.pendingTrackForNewPlaylist = track
+                overlayState.showCreateDialog = true
+            },
+            onDismiss = { overlayState.addingTrackToPlaylist = null },
+        )
+    }
+    PlaylistManagementDialogs(
+        showCreateDialog = overlayState.showCreateDialog,
+        pendingTrackForNewPlaylist = overlayState.pendingTrackForNewPlaylist,
+        renamingPlaylist = overlayState.renamingPlaylist,
+        deletingPlaylist = overlayState.deletingPlaylist,
+        playlistActions = playlistActions,
+        onDismissCreate = {
+            overlayState.showCreateDialog = false
+            overlayState.pendingTrackForNewPlaylist = null
+        },
+        onDismissRename = { overlayState.renamingPlaylist = null },
+        onDismissDelete = { overlayState.deletingPlaylist = null },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -227,8 +448,14 @@ private fun LibraryScaffoldContent(
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFavoritesClick: () -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+    onRenamePlaylistClick: (PlaylistUiModel) -> Unit,
+    onDeletePlaylistClick: (PlaylistUiModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (uiState) {
@@ -250,8 +477,14 @@ private fun LibraryScaffoldContent(
                 onRescan = onRescan,
                 onToggleFavorite = onToggleFavorite,
                 onTrackClick = onTrackClick,
+                onTrackMoreClick = onTrackMoreClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
+                onFavoritesClick = onFavoritesClick,
+                onPlaylistClick = onPlaylistClick,
+                onNewPlaylistClick = onNewPlaylistClick,
+                onRenamePlaylistClick = onRenamePlaylistClick,
+                onDeletePlaylistClick = onDeletePlaylistClick,
                 modifier = modifier,
             )
         }
@@ -267,8 +500,14 @@ private fun LibraryReadyContent(
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
+    onFavoritesClick: () -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+    onRenamePlaylistClick: (PlaylistUiModel) -> Unit,
+    onDeletePlaylistClick: (PlaylistUiModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pagerState =
@@ -298,9 +537,14 @@ private fun LibraryReadyContent(
                 onRescan = onRescan,
                 onToggleFavorite = onToggleFavorite,
                 onTrackClick = onTrackClick,
+                onTrackMoreClick = onTrackMoreClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
-                onBrowseSongs = { onNavigateTab(LibraryTab.SONGS) },
+                onFavoritesClick = onFavoritesClick,
+                onPlaylistClick = onPlaylistClick,
+                onNewPlaylistClick = onNewPlaylistClick,
+                onRenamePlaylistClick = onRenamePlaylistClick,
+                onDeletePlaylistClick = onDeletePlaylistClick,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
@@ -314,9 +558,14 @@ private fun LibraryReadyContent(
                 onRescan = onRescan,
                 onToggleFavorite = onToggleFavorite,
                 onTrackClick = onTrackClick,
+                onTrackMoreClick = onTrackMoreClick,
                 onAlbumClick = onAlbumClick,
                 onArtistClick = onArtistClick,
-                onBrowseSongs = { onNavigateTab(LibraryTab.SONGS) },
+                onFavoritesClick = onFavoritesClick,
+                onPlaylistClick = onPlaylistClick,
+                onNewPlaylistClick = onNewPlaylistClick,
+                onRenamePlaylistClick = onRenamePlaylistClick,
+                onDeletePlaylistClick = onDeletePlaylistClick,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
@@ -350,9 +599,14 @@ private fun LibraryPaneColumn(
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
-    onBrowseSongs: () -> Unit,
+    onFavoritesClick: () -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+    onRenamePlaylistClick: (PlaylistUiModel) -> Unit,
+    onDeletePlaylistClick: (PlaylistUiModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -364,9 +618,14 @@ private fun LibraryPaneColumn(
             onRescan = onRescan,
             onToggleFavorite = onToggleFavorite,
             onTrackClick = onTrackClick,
+            onTrackMoreClick = onTrackMoreClick,
             onAlbumClick = onAlbumClick,
             onArtistClick = onArtistClick,
-            onBrowseSongs = onBrowseSongs,
+            onFavoritesClick = onFavoritesClick,
+            onPlaylistClick = onPlaylistClick,
+            onNewPlaylistClick = onNewPlaylistClick,
+            onRenamePlaylistClick = onRenamePlaylistClick,
+            onDeletePlaylistClick = onDeletePlaylistClick,
         )
     }
 }
@@ -432,9 +691,14 @@ private fun LibraryPager(
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
-    onBrowseSongs: () -> Unit,
+    onFavoritesClick: () -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+    onRenamePlaylistClick: (PlaylistUiModel) -> Unit,
+    onDeletePlaylistClick: (PlaylistUiModel) -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -450,6 +714,7 @@ private fun LibraryPager(
                     onRescan = onRescan,
                     onToggleFavorite = onToggleFavorite,
                     onTrackClick = onTrackClick,
+                    onTrackMoreClick = onTrackMoreClick,
                 )
 
             LibraryTab.ALBUMS ->
@@ -471,9 +736,15 @@ private fun LibraryPager(
                 )
 
             LibraryTab.PLAYLISTS ->
-                PlaylistsPlaceholderTab(
+                PlaylistsTabContent(
+                    playlists = state.playlists,
+                    favoritesCount = state.favoritesCount,
                     bottomContentPadding = bottomContentPadding,
-                    onBrowseSongs = onBrowseSongs,
+                    onFavoritesClick = onFavoritesClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onNewPlaylistClick = onNewPlaylistClick,
+                    onRenamePlaylistClick = onRenamePlaylistClick,
+                    onDeletePlaylistClick = onDeletePlaylistClick,
                 )
         }
     }
@@ -487,6 +758,7 @@ private fun SongsPage(
     onRescan: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onTrackClick: (Int) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
 ) {
     if (state.tracks.isEmpty() && !isScanning) {
         if (state.searchQuery.isNotBlank()) {
@@ -509,6 +781,7 @@ private fun SongsPage(
             bottomContentPadding = bottomContentPadding,
             onToggleFavorite = onToggleFavorite,
             onTrackClick = onTrackClick,
+            onTrackMoreClick = onTrackMoreClick,
         )
     }
 }

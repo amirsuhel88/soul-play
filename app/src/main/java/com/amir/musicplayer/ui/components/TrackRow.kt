@@ -1,9 +1,11 @@
 package com.amir.musicplayer.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -27,6 +29,7 @@ fun TrackRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    onMoreClick: (() -> Unit)? = null,
 ) {
     val containerColor =
         if (isPlaying) {
@@ -60,11 +63,21 @@ fun TrackRow(
             )
         },
         trailingContent = {
-            FavoriteIconButton(
-                trackTitle = track.title,
-                isFavorite = track.isFavorite,
-                onClick = onToggleFavorite,
-            )
+            Row {
+                FavoriteIconButton(
+                    trackTitle = track.title,
+                    isFavorite = track.isFavorite,
+                    onClick = onToggleFavorite,
+                )
+                if (onMoreClick != null) {
+                    IconButton(onClick = onMoreClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.playlists_track_options_cd, track.title),
+                        )
+                    }
+                }
+            }
         },
     )
 }

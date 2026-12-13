@@ -84,6 +84,9 @@ class PlaybackService : MediaLibraryService() {
     private var resumptionTickerJob: Job? = null
     private val errorSkipPolicy = PlaybackErrorSkipPolicy()
     private val currentTrackIdFlow = MutableStateFlow<Long?>(null)
+    private var activeShuffleEnabled: Boolean = false
+    private var activeOriginalTrackIds: List<Long> = emptyList()
+    private var hasClientModifiedQueue: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -111,6 +114,13 @@ class PlaybackService : MediaLibraryService() {
         val createdSession = buildMediaSession(player)
         session = createdSession
         sessionCallback.setCustomActions(session = createdSession, isFavorite = false)
+        sessionCallback.clientQueueModifiedListener = { hasClientModifiedQueue = true }
+        sessionCallback.queueMetadataListener = { shuffleEnabled, originalIds ->
+            activeShuffleEnabled = shuffleEnabled
+            activeOriginalTrackIds = originalIds
+            persistSnapshot(player = player, scope = scope)
+        }
+        restoreSavedQueueOnCreate(player = player, activeSession = createdSession, scope = scope)
 
         scope.launch {
             combine(
@@ -252,6 +262,10 @@ class PlaybackService : MediaLibraryService() {
                 persistSnapshot(player = player, scope = scope)
             }
 
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                persistSnapshot(player = player, scope = scope)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
@@ -342,6 +356,51 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun restoreSavedQueueOnCreate(
+        player: ExoPlayer,
+        activeSession: MediaLibrarySession,
+        scope: CoroutineScope,
+    ) {
+        scope.launch {
+            val saved = playbackResumptionStore.read() ?: return@launch
+            if (hasClientModifiedQueue || player.mediaItemCount > 0) return@launch
+
+            val tracksById = libraryRepository.getTracksByIds(saved.trackIds)
+            if (hasClientModifiedQueue || player.mediaItemCount > 0) return@launch
+
+            val resolvedTracks = saved.trackIds.mapNotNull { tracksById[it] }
+            if (resolvedTracks.isEmpty()) return@launch
+
+            val matchedById =
+                saved.currentTrackId?.let { id ->
+                    resolvedTracks.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+                }
+            val startIndex = matchedById ?: saved.startIndex.coerceIn(0, resolvedTracks.lastIndex)
+            val resolvedOriginalIds =
+                saved.originalTrackIds
+                    .filter { it in tracksById }
+                    .ifEmpty { resolvedTracks.map { it.id } }
+
+            activeShuffleEnabled = saved.shuffleEnabled
+            activeOriginalTrackIds = resolvedOriginalIds
+            activeSession.setSessionExtras(
+                PlaybackSessionCommands.buildQueueMetadataBundle(
+                    shuffleEnabled = saved.shuffleEnabled,
+                    originalTrackIds = resolvedOriginalIds,
+                ),
+            )
+            player.playWhenReady = false
+            player.repeatMode = saved.repeatMode.toPlayerRepeatMode()
+            player.setMediaItems(
+                resolvedTracks.map { it.toMediaItem() },
+                startIndex,
+                saved.startPositionMs.coerceAtLeast(0L),
+            )
+            player.prepare()
+            currentTrackIdFlow.value = resolvedTracks[startIndex].id
+        }
+    }
+
     private fun capturePlaybackQueue(player: Player): SavedPlaybackQueue? {
         val count = player.mediaItemCount
         val trackIds =
@@ -356,10 +415,19 @@ class PlaybackService : MediaLibraryService() {
             }
         if (trackIds.isEmpty()) return null
         val startIndex = player.currentMediaItemIndex.coerceIn(0, trackIds.lastIndex)
+        val trackIdSet = trackIds.toHashSet()
+        val preservedOriginal =
+            activeOriginalTrackIds
+                .filter { it in trackIdSet }
+                .ifEmpty { trackIds }
         return SavedPlaybackQueue(
             trackIds = trackIds,
             startIndex = startIndex,
             startPositionMs = player.currentPosition.coerceAtLeast(0L),
+            currentTrackId = trackIds[startIndex],
+            originalTrackIds = preservedOriginal,
+            repeatMode = player.repeatMode.toAppRepeatMode(),
+            shuffleEnabled = activeShuffleEnabled,
         )
     }
 

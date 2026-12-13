@@ -28,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -43,6 +46,7 @@ import com.amir.musicplayer.data.local.artwork.AlbumArt
 import com.amir.musicplayer.ui.components.AlbumThumbnail
 import com.amir.musicplayer.ui.components.TrackRow
 import com.amir.musicplayer.ui.library.TrackUiModel
+import com.amir.musicplayer.ui.playlist.TrackOptionsSheet
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
 
 private val DETAIL_ART_SIZE = 128.dp
@@ -67,6 +71,8 @@ fun AlbumDetailRoute(
         onPlayAll = viewModel::playAll,
         onTrackClick = viewModel::onTrackSelected,
         onToggleFavorite = viewModel::onToggleFavorite,
+        onPlayNext = viewModel::onPlayNext,
+        onAddToQueue = viewModel::onAddToQueue,
         modifier = modifier,
     )
 }
@@ -82,7 +88,11 @@ fun AlbumDetailScreen(
     onTrackClick: (Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onPlayNext: (Long) -> Unit = {},
+    onAddToQueue: (Long) -> Unit = {},
 ) {
+    var optionsTrack by remember { mutableStateOf<TrackUiModel?>(null) }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -98,10 +108,27 @@ fun AlbumDetailScreen(
             onPlayAll = onPlayAll,
             onTrackClick = onTrackClick,
             onToggleFavorite = onToggleFavorite,
+            onTrackMoreClick = { track -> optionsTrack = track },
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
+        )
+    }
+
+    optionsTrack?.let { track ->
+        TrackOptionsSheet(
+            trackTitle = track.title,
+            onPlayNext = {
+                onPlayNext(track.id)
+                optionsTrack = null
+            },
+            onAddToQueue = {
+                onAddToQueue(track.id)
+                optionsTrack = null
+            },
+            onAddToPlaylist = null,
+            onDismiss = { optionsTrack = null },
         )
     }
 }
@@ -137,6 +164,7 @@ private fun AlbumDetailBody(
     onPlayAll: () -> Unit,
     onTrackClick: (Int) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onTrackMoreClick: (TrackUiModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (uiState) {
@@ -164,6 +192,7 @@ private fun AlbumDetailBody(
                         isPlaying = track.id == uiState.activeTrackId,
                         onClick = { onTrackClick(index) },
                         onToggleFavorite = { onToggleFavorite(track.id) },
+                        onMoreClick = { onTrackMoreClick(track) },
                     )
                     HorizontalDivider()
                 }

@@ -7,8 +7,10 @@ import com.amir.musicplayer.data.local.mediastore.LibrarySyncManager
 import com.amir.musicplayer.data.local.mediastore.MediaStoreAudioSource
 import com.amir.musicplayer.data.repository.DataStoreSettingsRepository
 import com.amir.musicplayer.data.repository.RoomLibraryRepository
+import com.amir.musicplayer.data.repository.RoomPlaylistRepository
 import com.amir.musicplayer.domain.repository.LibraryRepository
 import com.amir.musicplayer.domain.repository.LibrarySyncController
+import com.amir.musicplayer.domain.repository.PlaylistRepository
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import dagger.Binds
 import dagger.Module
@@ -26,6 +28,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryRepository(impl: RoomLibraryRepository): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPlaylistRepository(impl: RoomPlaylistRepository): PlaylistRepository
 
     @Binds
     @Singleton
