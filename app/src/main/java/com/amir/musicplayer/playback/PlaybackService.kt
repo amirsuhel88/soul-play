@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.core.content.getSystemService
+import androidx.media3.cast.CastPlayer
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -29,6 +31,7 @@ import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.playback.PlaybackErrorSkipPolicy.ErrorAction
 import com.amir.musicplayer.playback.dsp.AudioEffectsController
 import com.amir.musicplayer.playback.dsp.AudioEffectsSessionBinder
+import com.amir.musicplayer.widget.PlaybackWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -110,13 +114,14 @@ class PlaybackService : MediaLibraryService() {
         registerForegroundServiceListener(scope)
         configureNotificationProvider()
 
-        val player =
+        val localPlayer =
             exoPlayerFactory.create(
                 context = this,
                 audioOffloadEnabled = true,
             )
-        player.addListener(createErrorSkipListener(player = player, scope = scope))
-        audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(player))
+        val player = createCastPlayer(localPlayer)
+        player.addListener(createErrorSkipListener(player = player, localPlayer = localPlayer, scope = scope))
+        audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(localPlayer))
         registerAudioDeviceRouteCallback()
 
         scope.launch {
@@ -127,7 +132,7 @@ class PlaybackService : MediaLibraryService() {
                 offloadEnabled && !effectsEnabled
             }.distinctUntilChanged()
                 .collect { effectiveOffload ->
-                    exoPlayerFactory.applyAudioOffloadPreference(player = player, enabled = effectiveOffload)
+                    exoPlayerFactory.applyAudioOffloadPreference(player = localPlayer, enabled = effectiveOffload)
                 }
         }
 
@@ -243,7 +248,20 @@ class PlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildMediaSession(player: ExoPlayer): MediaLibrarySession =
+    private fun createCastPlayer(localPlayer: ExoPlayer): Player =
+        try {
+            CastPlayer
+                .Builder(this)
+                .setLocalPlayer(localPlayer)
+                .build()
+        } catch (exception: IllegalStateException) {
+            // Keep local playback available on devices without a working Cast framework.
+            Timber.w(exception, "Cast initialization failed; using local playback")
+            localPlayer
+        }
+
+    @OptIn(UnstableApi::class)
+    private fun buildMediaSession(player: Player): MediaLibrarySession =
         // MediaLibrarySession.Builder.setBitmapLoader is @UnstableApi in Media3 1.10.x; isolate here.
         MediaLibrarySession
             .Builder(this, player, sessionCallback)
@@ -282,7 +300,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun createErrorSkipListener(
-        player: ExoPlayer,
+        player: Player,
+        localPlayer: ExoPlayer,
         scope: CoroutineScope,
     ): Player.Listener =
         object : Player.Listener {
@@ -299,6 +318,7 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 currentTrackIdFlow.value = mediaItem?.mediaId?.toLongOrNull()
                 persistSnapshot(player = player, scope = scope)
+                updatePlaybackWidget(player = player, scope = scope)
             }
 
             override fun onPositionDiscontinuity(
@@ -315,13 +335,26 @@ class PlaybackService : MediaLibraryService() {
 
             @OptIn(UnstableApi::class)
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                audioEffectsSessionBinder.attachAudioSession(audioSessionId)
+                if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL) {
+                    audioEffectsSessionBinder.attachAudioSession(audioSessionId)
+                }
+            }
+
+            override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+                if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) {
+                    audioEffectsSessionBinder.attachAudioSession(0)
+                } else {
+                    audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(localPlayer))
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                updatePlaybackWidget(player = player, scope = scope)
                 if (playbackState == Player.STATE_READY) {
                     errorSkipPolicy.onPlaybackHealthy()
-                    audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(player))
+                    if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL) {
+                        audioEffectsSessionBinder.attachAudioSession(readAudioSessionId(localPlayer))
+                    }
                 }
                 if (
                     PlaybackServiceLifecyclePolicy.shouldStopOnPlaybackEnded(
@@ -335,6 +368,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updatePlaybackWidget(player = player, scope = scope)
                 if (isPlaying) {
                     errorSkipPolicy.onPlaybackHealthy()
                     startResumptionTicker(player = player, scope = scope)
@@ -399,6 +433,27 @@ class PlaybackService : MediaLibraryService() {
             }
     }
 
+    private fun updatePlaybackWidget(
+        player: Player,
+        scope: CoroutineScope,
+    ) {
+        val metadata = player.mediaMetadata
+        val title = metadata.title?.toString().orEmpty()
+        val artist = metadata.artist?.toString().orEmpty()
+        val artworkUri = metadata.artworkUri
+        val isPlaying = player.isPlaying
+        scope.launch {
+            val artwork = artworkUri?.let { uri -> runCatching { appBitmapLoader.loadBitmap(uri).await() }.getOrNull() }
+            PlaybackWidgetUpdater.update(
+                context = this@PlaybackService,
+                title = title,
+                artist = artist,
+                artwork = artwork,
+                isPlaying = isPlaying,
+            )
+        }
+    }
+
     private fun persistSnapshot(
         player: Player,
         scope: CoroutineScope,
@@ -410,7 +465,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun restoreSavedQueueOnCreate(
-        player: ExoPlayer,
+        player: Player,
         activeSession: MediaLibrarySession,
         scope: CoroutineScope,
     ) {

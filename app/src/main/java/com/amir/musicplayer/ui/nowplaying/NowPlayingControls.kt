@@ -214,6 +214,7 @@ internal fun ExpandedPlayerTopBar(
                         },
                 )
             }
+            CastRouteButton()
         }
         IconButton(onClick = onMoreClick, enabled = interactive) {
             Icon(

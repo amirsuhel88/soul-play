@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Soul Play</string>
+    <string name="widget_no_track">Nothing playing</string>
+    <string name="widget_album_art">Album art</string>
+    <string name="widget_previous">Previous track</string>
+    <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_next">Next track</string>
+    <string name="widget_description">Playback controls and current track</string>
 
     <!-- Permission gate -->
     <string name="permission_title">Access your local music</string>
