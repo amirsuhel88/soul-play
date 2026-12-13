@@ -25,6 +25,7 @@ class SettingsViewModelTest {
             val vm =
                 SettingsViewModel(
                     settingsRepository = settingsRepo,
+                    lyricsPreferencesRepository = settingsRepo,
                     rescanLibrary = RescanLibraryUseCase(libraryRepo),
                 )
 
@@ -34,6 +35,7 @@ class SettingsViewModelTest {
                 assertEquals(30, initial.minDurationSeconds)
                 assertTrue(initial.audioOffloadEnabled)
                 assertTrue(initial.visualizerEnabled)
+                assertFalse(initial.onlineLyricsEnabled)
 
                 vm.onThemeModeSelected(ThemeMode.STATIC)
                 assertEquals(ThemeMode.STATIC, awaitItem().themeMode)
@@ -49,6 +51,9 @@ class SettingsViewModelTest {
 
                 vm.onVisualizerEnabledChanged(false)
                 assertFalse(awaitItem().visualizerEnabled)
+
+                vm.onOnlineLyricsEnabledChanged(true)
+                assertTrue(awaitItem().onlineLyricsEnabled)
 
                 vm.onMinDurationSecondsSelected(15)
                 assertEquals(15, awaitItem().minDurationSeconds)

@@ -425,6 +425,7 @@ class LibraryViewModel
                 AppError.ScanFailed -> R.string.error_scan_failed
                 AppError.StorageFailed -> R.string.error_storage_failed
                 AppError.InvalidInput -> R.string.error_invalid_input
+                AppError.NetworkFailed -> R.string.error_network_failed
             }
 
         private data class UiControlsSnapshot(

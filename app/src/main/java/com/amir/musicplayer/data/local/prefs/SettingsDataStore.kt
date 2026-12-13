@@ -70,6 +70,10 @@ class SettingsDataStore
         val lastThemeSeed: Flow<Int> =
             safeData.map { prefs -> prefs[Keys.LAST_THEME_SEED] ?: DEFAULT_THEME_SEED }
 
+        /** Emits whether optional online lyrics lookup (LRCLIB) is enabled (defaults to `false`). */
+        val onlineLyricsEnabled: Flow<Boolean> =
+            safeData.map { prefs -> prefs[Keys.ONLINE_LYRICS_ENABLED] ?: false }
+
         /** Emits whether Android blocked a background foreground-service start since last check. */
         val foregroundServiceRestricted: Flow<Boolean> =
             safeData.map { prefs -> prefs[Keys.FOREGROUND_SERVICE_RESTRICTED] ?: false }
@@ -125,6 +129,13 @@ class SettingsDataStore
         suspend fun setLastThemeSeed(seedArgb: Int) {
             dataStore.edit { prefs ->
                 prefs[Keys.LAST_THEME_SEED] = seedArgb
+            }
+        }
+
+        /** Persists whether optional online LRCLIB lyrics lookup is enabled. */
+        suspend fun setOnlineLyricsEnabled(enabled: Boolean) {
+            dataStore.edit { prefs ->
+                prefs[Keys.ONLINE_LYRICS_ENABLED] = enabled
             }
         }
 
@@ -190,6 +201,7 @@ class SettingsDataStore
             val FORCE_DARK_NOW_PLAYING = booleanPreferencesKey("force_dark_now_playing")
             val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
             val LAST_THEME_SEED = intPreferencesKey("last_theme_seed")
+            val ONLINE_LYRICS_ENABLED = booleanPreferencesKey("online_lyrics_enabled")
             val FOREGROUND_SERVICE_RESTRICTED = booleanPreferencesKey("foreground_service_restricted")
             val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
             val RESUMPTION_TRACK_IDS = stringPreferencesKey("resumption_track_ids")
