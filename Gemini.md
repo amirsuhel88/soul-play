@@ -49,7 +49,7 @@ These rules apply to every phase without asking. If a specific phase instruction
 - **Performance:** 16.6 ms (60 Hz) / 8.3 ms (120 Hz) frame budget; <1 s cold start (lazy init / App Startup, keep `Application.onCreate` light); explicit image sizing and stable cache keys; stable list keys, no allocations in item lambdas, `derivedStateOf`, no same-direction nested scrolling. Profile/benchmark before optimizing and record measured gains in `perf(...)` commits.
 
 ## Chapter and phase line index
-Verified against `docs/plan.md` (1,311 lines).
+Verified against `docs/plan.md` (1,318 lines).
 
 | Section / Chapter / Phase | Lines | Summary |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Verified against `docs/plan.md` (1,311 lines).
 | Chapter 0: Engineering Standards & Best Practices | 5–338 | Design principles, Kotlin/Compose/Android rules, package structure, testing, quality gates, Git, security, performance, PR checklist, and document TOC (lines 283–338) |
 | Chapter 1: Technology Stack & Core Architecture | 339–489 | Dependencies, Media3 module roles, Gradle version catalog, layered architecture, `:app` package layout, manifest permissions/service, Hilt scopes, and conventions |
 | Chapter 2: Feature Matrix & Complexity Mapping | 490–508 | Easy/Medium/Hard feature table with implementation complexity notes |
-| Chapter 3: Implementation Roadmap | 509–1294 | Full 8-phase implementation roadmap and technical deep dives |
+| Chapter 3: Implementation Roadmap | 509–1300 | Full 9-phase implementation roadmap and technical deep dives |
 | Phase 1: Music Scanning and Library Engine | 511–700 | Overview (511–518) and Technical Deep Dive P1-A–P1-L (519–700): permissions, MediaStore query, Room entities/DAOs/favorites, Coil album art, incremental sync, ContentObserver, tests, and commit roadmap |
 | Phase 2: Media3 ExoPlayer & Playback Architecture | 701–878 | Overview (701–708) and Technical Deep Dive P2-A–P2-L (709–878): PlaybackService, ExoPlayer config, MediaItem mapping, PlaybackState, PlayerController, error handling, tests, and commit roadmap |
 | Phase 3: Modern UI with Material 3 Expressive Design | 879–1078 | Overview (879–894), UI Technical Deep Dive U-A–U-C (895–956), and Album-Art Theming Deep Dive T-A–T-H (957–1078): AnchoredDraggable sheet, morphing artwork, spring physics, FFT visualizer, Palette/WCAG dynamic theme |
@@ -66,5 +66,6 @@ Verified against `docs/plan.md` (1,311 lines).
 | Phase 6: Equalizer Integration & Audio Effects | 1269–1278 | AudioSessionId DSP binding, multi-band EQ UI, BassBoost/Virtualizer/LoudnessEnhancer, presets & system EQ delegation |
 | Phase 7: Synchronized Lyrics & Ecosystem Features | 1279–1288 | LRC & SYLT/USLT lyric parser, karaoke auto-scroll UI, Media3 Cast integration, Jetpack Glance widgets |
 | Phase 8: Performance Optimization, Edge Cases & Testing | 1289–1294 | Coil memory/disk cache tuning, DAO/state-machine/LRC tests, and playback edge cases |
-| Chapter 4: Architectural Scope & Target Decision | 1295–1304 | Scope selection between Local Music Player (Recommended) and Cloud Streaming Player |
-| Chapter 5: Reference Documentation | 1305–1311 | Official Android Media3 ExoPlayer and MediaSessionService guide links |
+| Phase 9: Playback & Library Enhancements (v1.1.0) | 1295–1300 | Service-owned sleep timer, playback speed & pitch, configurable crossfade transitions, and Room v4 folder browser |
+| Chapter 4: Architectural Scope & Target Decision | 1302–1311 | Scope selection between Local Music Player (Recommended) and Cloud Streaming Player |
+| Chapter 5: Reference Documentation | 1312–1318 | Official Android Media3 ExoPlayer and MediaSessionService guide links |
