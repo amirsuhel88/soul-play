@@ -1,0 +1,45 @@
+package com.amir.musicplayer.playback.dsp
+
+import com.amir.musicplayer.domain.model.AudioEffectsState
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Service-owned controller managing Android DSP audio effects bound to the active playback session.
+ */
+interface AudioEffectsController {
+    /** Current reactive snapshot of DSP attachment, capabilities, and effect parameters. */
+    val state: StateFlow<AudioEffectsState>
+
+    /** Attaches or re-binds DSP effects to [audioSessionId], ignoring invalid non-positive IDs. */
+    fun attachAudioSession(audioSessionId: Int)
+
+    /** Re-applies active DSP parameters after an audio output route change (e.g., Bluetooth switch). */
+    fun reapplyOnRouteChange()
+
+    /** Releases all native DSP nodes and detaches from the current audio session. */
+    fun release()
+
+    /** Enables or bypasses the entire DSP effect chain. */
+    fun setEffectsEnabled(enabled: Boolean)
+
+    /** Sets the gain in millibels for equalizer band [bandIndex], clamped to engine bounds. */
+    fun setBandLevel(
+        bandIndex: Int,
+        levelMb: Int,
+    )
+
+    /** Enables or disables the Bass Boost node. */
+    fun setBassBoostEnabled(enabled: Boolean)
+
+    /** Sets Bass Boost strength (`0..1000`). */
+    fun setBassBoostStrength(strength: Int)
+
+    /** Enables or disables the Virtualizer node. */
+    fun setVirtualizerEnabled(enabled: Boolean)
+
+    /** Sets Virtualizer strength (`0..1000`). */
+    fun setVirtualizerStrength(strength: Int)
+
+    /** Applies a hardware-provided preset by zero-based [presetIndex]. */
+    fun selectSystemPreset(presetIndex: Int)
+}

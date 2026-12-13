@@ -1,0 +1,133 @@
+package com.amir.musicplayer.playback.dsp
+
+import com.amir.musicplayer.testing.FakeAudioEffectsBackendFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ServiceAudioEffectsControllerTest {
+    @Test
+    fun `ignores non-positive audioSessionId when unattached`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+
+        controller.attachAudioSession(0)
+        controller.attachAudioSession(-1)
+
+        assertTrue(factory.createdSessions.isEmpty())
+        assertFalse(controller.state.value.isAttached)
+        assertEquals(0, controller.state.value.audioSessionId)
+    }
+
+    @Test
+    fun `attaches valid session and avoids duplicate rebind for same id`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+
+        controller.attachAudioSession(42)
+        controller.attachAudioSession(42)
+
+        assertEquals(1, factory.createdSessions.size)
+        assertTrue(controller.state.value.isAttached)
+        assertEquals(42, controller.state.value.audioSessionId)
+        assertEquals(5, controller.state.value.bandLevelsMb.size)
+    }
+
+    @Test
+    fun `rebinds and preserves settings when audioSessionId changes on route switch`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(10)
+        controller.setEffectsEnabled(true)
+        controller.setBandLevel(0, 600)
+        controller.setBassBoostEnabled(true)
+        controller.setBassBoostStrength(750)
+        controller.setVirtualizerEnabled(true)
+        controller.setVirtualizerStrength(500)
+
+        controller.attachAudioSession(20)
+
+        assertEquals(2, factory.createdSessions.size)
+        val first = factory.createdSessions[0]
+        val second = factory.createdSessions[1]
+        assertTrue(first.released)
+        assertFalse(second.released)
+        assertEquals(20, second.audioSessionId)
+        assertTrue(second.equalizerEnabled)
+        assertEquals(600, second.bandLevelsMb[0])
+        assertTrue(second.bassBoostEnabled)
+        assertEquals(750, second.bassBoostStrength)
+        assertTrue(second.virtualizerEnabled)
+        assertEquals(500, second.virtualizerStrength)
+    }
+
+    @Test
+    fun `clamps band levels and strengths to hardware bounds`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(5)
+        controller.setEffectsEnabled(true)
+
+        controller.setBandLevel(0, 9_999)
+        controller.setBandLevel(1, -9_999)
+        controller.setBassBoostStrength(2_500)
+        controller.setVirtualizerStrength(-100)
+
+        val state = controller.state.value
+        assertEquals(1_500, state.bandLevelsMb[0])
+        assertEquals(-1_500, state.bandLevelsMb[1])
+        assertEquals(1_000, state.bassBoostStrength)
+        assertEquals(0, state.virtualizerStrength)
+        val backend = factory.createdSessions.single()
+        assertEquals(1_500, backend.bandLevelsMb[0])
+        assertEquals(-1_500, backend.bandLevelsMb[1])
+    }
+
+    @Test
+    fun `reapplyOnRouteChange re-pushes active configuration to current backend`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(7)
+        controller.setEffectsEnabled(true)
+        val backend = factory.createdSessions.single()
+        val countBefore = backend.applyCount
+
+        controller.reapplyOnRouteChange()
+
+        assertTrue(backend.applyCount > countBefore)
+    }
+
+    @Test
+    fun `release detaches backend while preserving user configuration for next session`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(8)
+        controller.setEffectsEnabled(true)
+        controller.setBandLevel(2, 400)
+
+        controller.release()
+
+        assertTrue(factory.createdSessions.single().released)
+        assertFalse(controller.state.value.isAttached)
+        assertEquals(0, controller.state.value.audioSessionId)
+        assertTrue(controller.state.value.isEffectsEnabled)
+        assertEquals(400, controller.state.value.bandLevelsMb[2])
+    }
+
+    @Test
+    fun `selectSystemPreset updates bands and manual edit clears active preset`() {
+        val factory = FakeAudioEffectsBackendFactory()
+        val controller = ServiceAudioEffectsController(factory)
+        controller.attachAudioSession(15)
+
+        controller.selectSystemPreset(1)
+        assertEquals(1, controller.state.value.activeSystemPresetIndex)
+        assertEquals(listOf(500, 200, -100, 300, 500), controller.state.value.bandLevelsMb)
+
+        controller.setBandLevel(0, 100)
+        assertNull(controller.state.value.activeSystemPresetIndex)
+        assertEquals(100, controller.state.value.bandLevelsMb[0])
+    }
+}

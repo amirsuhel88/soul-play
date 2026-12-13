@@ -2,6 +2,10 @@ package com.amir.musicplayer.playback
 
 import com.amir.musicplayer.data.repository.DataStorePlaybackResumptionStore
 import com.amir.musicplayer.data.repository.DataStorePlaybackServiceNoticeStore
+import com.amir.musicplayer.playback.dsp.AndroidAudioEffectsBackendFactory
+import com.amir.musicplayer.playback.dsp.AudioEffectsBackendFactory
+import com.amir.musicplayer.playback.dsp.AudioEffectsController
+import com.amir.musicplayer.playback.dsp.ServiceAudioEffectsController
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -26,4 +30,12 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindPlaybackResumptionStore(impl: DataStorePlaybackResumptionStore): PlaybackResumptionStore
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioEffectsBackendFactory(impl: AndroidAudioEffectsBackendFactory): AudioEffectsBackendFactory
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioEffectsController(impl: ServiceAudioEffectsController): AudioEffectsController
 }
