@@ -385,7 +385,8 @@ class PlaybackServiceTest {
             withTimeout(TEST_TIMEOUT_MS) {
                 while (
                     withContext(Dispatchers.Main.immediate) {
-                        browser.currentMediaItem?.mediaId != SAMPLE_TRACK_ID.toString()
+                        browser.currentMediaItem?.mediaId != SAMPLE_TRACK_ID.toString() ||
+                            browser.playbackState != Player.STATE_READY
                     }
                 ) {
                     delay(FOCUS_POLL_STEP_MS)
