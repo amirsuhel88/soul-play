@@ -310,6 +310,30 @@ class LibraryViewModel
             playerController.setShuffleEnabled(!current)
         }
 
+        /** Inserts [trackId] next in the active playback queue. */
+        fun onPlayNext(trackId: Long) {
+            val track = currentVisibleTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.playNext(track)
+            _playlistMessageEvents.trySend(
+                PlaylistToastMessage(
+                    messageRes = R.string.track_action_playing_next_toast,
+                    playlistTitle = track.title,
+                ),
+            )
+        }
+
+        /** Appends [trackId] to the end of the active playback queue. */
+        fun onAddToQueue(trackId: Long) {
+            val track = currentVisibleTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.addToQueue(track)
+            _playlistMessageEvents.trySend(
+                PlaylistToastMessage(
+                    messageRes = R.string.track_action_added_to_queue_toast,
+                    playlistTitle = track.title,
+                ),
+            )
+        }
+
         /** Creates a new playlist with optional [initialTrackId]. */
         fun onCreatePlaylist(
             title: String,

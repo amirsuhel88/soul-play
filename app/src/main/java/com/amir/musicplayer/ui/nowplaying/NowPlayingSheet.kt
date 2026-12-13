@@ -86,6 +86,9 @@ internal class NowPlayingActions(
     val onToggleShuffle: () -> Unit,
     val onCycleRepeatMode: () -> Unit,
     val onSelectQueueTrack: (Int) -> Unit,
+    val onMoveQueueItem: (Int, Int) -> Unit,
+    val onRemoveQueueItem: (Int) -> Unit,
+    val onReshuffleQueue: () -> Unit,
     val readSpectrumBands: (FloatArray) -> Boolean,
     val onOpenSettings: () -> Unit,
     val onShowPlaceholderMessage: (Int) -> Unit,
@@ -181,6 +184,9 @@ private fun rememberNowPlayingActions(
         onToggleShuffle = viewModel::onToggleShuffle,
         onCycleRepeatMode = viewModel::onCycleRepeatMode,
         onSelectQueueTrack = viewModel::onSelectQueueTrack,
+        onMoveQueueItem = viewModel::onMoveQueueItem,
+        onRemoveQueueItem = viewModel::onRemoveQueueItem,
+        onReshuffleQueue = viewModel::onReshuffleQueue,
         readSpectrumBands = viewModel::readSpectrumBands,
         onOpenSettings = onOpenSettings,
         onShowPlaceholderMessage = onShowPlaceholderMessage,
@@ -398,7 +404,11 @@ private fun ExpandedPlayerSection(
             QueuePanel(
                 queue = ui.queue,
                 activeIndex = ui.activeQueueIndex,
+                shuffleEnabled = ui.shuffleEnabled,
                 onSelectTrack = actions.onSelectQueueTrack,
+                onMoveTrack = actions.onMoveQueueItem,
+                onRemoveTrack = actions.onRemoveQueueItem,
+                onReshuffle = actions.onReshuffleQueue,
                 modifier =
                     Modifier
                         .weight(1f)
@@ -441,7 +451,11 @@ private fun TwoColumnExpandedBody(
                 QueuePanel(
                     queue = ui.queue,
                     activeIndex = ui.activeQueueIndex,
+                    shuffleEnabled = ui.shuffleEnabled,
                     onSelectTrack = actions.onSelectQueueTrack,
+                    onMoveTrack = actions.onMoveQueueItem,
+                    onRemoveTrack = actions.onRemoveQueueItem,
+                    onReshuffle = actions.onReshuffleQueue,
                 )
             } else {
                 ExpandedControlsColumn(

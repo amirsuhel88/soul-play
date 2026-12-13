@@ -88,4 +88,14 @@ class ArtistDetailViewModel
                 toggleFavorite(trackId)
             }
         }
+
+        fun onPlayNext(trackId: Long) {
+            val track = currentTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.playNext(track)
+        }
+
+        fun onAddToQueue(trackId: Long) {
+            val track = currentTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.addToQueue(track)
+        }
     }

@@ -155,6 +155,12 @@ class FakeJvmPlayer {
                     dispatchEvents(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
                 },
                 "setMediaItems" to ::handleSetMediaItems,
+                "addMediaItem" to ::handleAddMediaItem,
+                "addMediaItems" to ::handleAddMediaItems,
+                "moveMediaItem" to ::handleMoveMediaItem,
+                "removeMediaItem" to ::handleRemoveMediaItem,
+                "removeMediaItems" to ::handleRemoveMediaItems,
+                "replaceMediaItems" to ::handleReplaceMediaItems,
                 "prepare" to {
                     prepareCalls += 1
                     emitState(playbackState = Player.STATE_READY)
@@ -199,6 +205,99 @@ class FakeJvmPlayer {
             val startIndex = if (args.size >= 2) args[1] as Int else 0
             val startPos = if (args.size >= 3) args[2] as Long else 0L
             setQueue(newItems, startIndex, startPos)
+        }
+
+        private fun handleAddMediaItem(args: Array<out Any?>) {
+            when (args.size) {
+                1 -> items.add(args[0] as MediaItem)
+                2 -> {
+                    val idx = (args[0] as Int).coerceIn(0, items.size)
+                    items.add(idx, args[1] as MediaItem)
+                    if (currentIndexValue != C.INDEX_UNSET && idx <= currentIndexValue) {
+                        currentIndexValue += 1
+                    }
+                }
+            }
+            if (currentIndexValue == C.INDEX_UNSET && items.isNotEmpty()) {
+                currentIndexValue = 0
+            }
+            dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
+        }
+
+        private fun handleAddMediaItems(args: Array<out Any?>) {
+            @Suppress("UNCHECKED_CAST")
+            when (args.size) {
+                1 -> items.addAll(args[0] as List<MediaItem>)
+                2 -> {
+                    val idx = (args[0] as Int).coerceIn(0, items.size)
+                    val list = args[1] as List<MediaItem>
+                    items.addAll(idx, list)
+                    if (currentIndexValue != C.INDEX_UNSET && idx <= currentIndexValue) {
+                        currentIndexValue += list.size
+                    }
+                }
+            }
+            dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
+        }
+
+        private fun handleMoveMediaItem(args: Array<out Any?>) {
+            val from = args[0] as Int
+            val to = args[1] as Int
+            if (from in items.indices && to in items.indices && from != to) {
+                val moved = items.removeAt(from)
+                items.add(to, moved)
+                currentIndexValue =
+                    when {
+                        currentIndexValue == from -> to
+                        from < currentIndexValue && to >= currentIndexValue -> currentIndexValue - 1
+                        from > currentIndexValue && to <= currentIndexValue -> currentIndexValue + 1
+                        else -> currentIndexValue
+                    }
+                dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
+            }
+        }
+
+        private fun handleRemoveMediaItem(args: Array<out Any?>) {
+            val idx = args[0] as Int
+            if (idx in items.indices) {
+                items.removeAt(idx)
+                currentIndexValue =
+                    when {
+                        items.isEmpty() -> C.INDEX_UNSET
+                        idx < currentIndexValue -> currentIndexValue - 1
+                        currentIndexValue >= items.size -> items.lastIndex
+                        else -> currentIndexValue
+                    }
+                dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
+            }
+        }
+
+        private fun handleRemoveMediaItems(args: Array<out Any?>) {
+            val from = (args[0] as Int).coerceIn(0, items.size)
+            val to = (args[1] as Int).coerceIn(from, items.size)
+            if (from < to) {
+                items.subList(from, to).clear()
+                val removedCount = to - from
+                currentIndexValue =
+                    when {
+                        items.isEmpty() -> C.INDEX_UNSET
+                        currentIndexValue >= to -> currentIndexValue - removedCount
+                        currentIndexValue >= from -> from.coerceAtMost(items.lastIndex)
+                        else -> currentIndexValue
+                    }
+                dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
+            }
+        }
+
+        private fun handleReplaceMediaItems(args: Array<out Any?>) {
+            val from = (args[0] as Int).coerceIn(0, items.size)
+            val to = (args[1] as Int).coerceIn(from, items.size)
+
+            @Suppress("UNCHECKED_CAST")
+            val replacement = args[2] as List<MediaItem>
+            items.subList(from, to).clear()
+            items.addAll(from, replacement)
+            dispatchEvents(Player.EVENT_TIMELINE_CHANGED)
         }
 
         private fun handleSeekTo(args: Array<out Any?>) {

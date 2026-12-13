@@ -1,6 +1,7 @@
 package com.amir.musicplayer.ui.nowplaying
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -41,16 +43,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amir.musicplayer.R
 import com.amir.musicplayer.playback.RepeatMode
@@ -410,44 +420,132 @@ internal fun NowPlayingSecondaryActions(
 internal fun QueuePanel(
     queue: List<TrackUiModel>,
     activeIndex: Int,
+    shuffleEnabled: Boolean,
     onSelectTrack: (Int) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onRemoveTrack: (Int) -> Unit,
+    onReshuffle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.now_playing_queue_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        QueuePanelHeader(
+            canReshuffle = shuffleEnabled && queue.size > 1,
+            onReshuffle = onReshuffle,
         )
         HorizontalDivider()
         if (queue.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.now_playing_queue_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            QueueEmptyMessage()
+        } else {
+            ReorderableQueueList(
+                queue = queue,
+                activeIndex = activeIndex,
+                onSelectTrack = onSelectTrack,
+                onMoveTrack = onMoveTrack,
+                onRemoveTrack = onRemoveTrack,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueuePanelHeader(
+    canReshuffle: Boolean,
+    onReshuffle: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.now_playing_queue_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (canReshuffle) {
+            IconButton(onClick = onReshuffle) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = stringResource(R.string.queue_reshuffle_cd),
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                itemsIndexed(
-                    items = queue,
-                    key = { index, item -> "${item.id}_$index" },
-                ) { index, track ->
-                    QueueTrackItem(
-                        track = track,
-                        isCurrent = index == activeIndex,
-                        onClick = { onSelectTrack(index) },
-                    )
-                    HorizontalDivider()
-                }
-            }
+        }
+    }
+}
+
+@Composable
+private fun QueueEmptyMessage() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.now_playing_queue_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ReorderableQueueList(
+    queue: List<TrackUiModel>,
+    activeIndex: Int,
+    onSelectTrack: (Int) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onRemoveTrack: (Int) -> Unit,
+) {
+    var draggedIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var itemHeightPx by remember { mutableIntStateOf(1) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        itemsIndexed(
+            items = queue,
+            key = { index, item -> "${item.id}_$index" },
+        ) { index, track ->
+            val isDragging = draggedIndex == index
+            QueueTrackItem(
+                track = track,
+                index = index,
+                queueSize = queue.size,
+                isCurrent = index == activeIndex,
+                isDragging = isDragging,
+                dragOffsetY = if (isDragging) dragOffsetY else 0f,
+                onMeasuredHeight = { height -> if (height > 0) itemHeightPx = height },
+                onClick = { onSelectTrack(index) },
+                onMoveTrack = onMoveTrack,
+                onRemove = { onRemoveTrack(index) },
+                onDragStart = {
+                    draggedIndex = index
+                    dragOffsetY = 0f
+                },
+                onDragDelta = { deltaY ->
+                    val current = draggedIndex ?: return@QueueTrackItem
+                    dragOffsetY += deltaY
+                    val threshold = itemHeightPx.toFloat().coerceAtLeast(1f)
+                    if (dragOffsetY > threshold && current < queue.lastIndex) {
+                        onMoveTrack(current, current + 1)
+                        draggedIndex = current + 1
+                        dragOffsetY -= threshold
+                    } else if (dragOffsetY < -threshold && current > 0) {
+                        onMoveTrack(current, current - 1)
+                        draggedIndex = current - 1
+                        dragOffsetY += threshold
+                    }
+                },
+                onDragEnd = {
+                    draggedIndex = null
+                    dragOffsetY = 0f
+                },
+            )
+            HorizontalDivider()
         }
     }
 }
@@ -455,34 +553,59 @@ internal fun QueuePanel(
 @Composable
 private fun QueueTrackItem(
     track: TrackUiModel,
+    index: Int,
+    queueSize: Int,
     isCurrent: Boolean,
+    isDragging: Boolean,
+    dragOffsetY: Float,
+    onMeasuredHeight: (Int) -> Unit,
     onClick: () -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onRemove: () -> Unit,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
 ) {
+    val currentIndex by rememberUpdatedState(index)
+    val moveUpLabel = stringResource(R.string.queue_move_up)
+    val moveDownLabel = stringResource(R.string.queue_move_down)
+
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors =
-            ListItemDefaults.colors(
-                containerColor =
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = QUEUE_ACTIVE_ALPHA)
-                    } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                    },
-            ),
-        leadingContent = {
-            AlbumThumbnail(albumArt = track.albumArt, decorative = true)
-        },
+        modifier =
+            Modifier
+                .zIndex(if (isDragging) 1f else 0f)
+                .graphicsLayer { translationY = dragOffsetY }
+                .onSizeChanged { size -> onMeasuredHeight(size.height) }
+                .clickable(onClick = onClick)
+                .semantics {
+                    customActions =
+                        buildList {
+                            if (currentIndex > 0) {
+                                add(
+                                    CustomAccessibilityAction(moveUpLabel) {
+                                        onMoveTrack(currentIndex, currentIndex - 1)
+                                        true
+                                    },
+                                )
+                            }
+                            if (currentIndex < queueSize - 1) {
+                                add(
+                                    CustomAccessibilityAction(moveDownLabel) {
+                                        onMoveTrack(currentIndex, currentIndex + 1)
+                                        true
+                                    },
+                                )
+                            }
+                        }
+                },
+        colors = queueItemColors(isCurrent = isCurrent, isDragging = isDragging),
+        leadingContent = { AlbumThumbnail(albumArt = track.albumArt, decorative = true) },
         headlineContent = {
             Text(
                 text = track.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color =
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         },
         supportingContent = {
@@ -493,7 +616,64 @@ private fun QueueTrackItem(
             )
         },
         trailingContent = {
-            Spacer(modifier = Modifier.width(4.dp))
+            QueueItemTrailingActions(
+                trackTitle = track.title,
+                onRemove = onRemove,
+                onDragStart = onDragStart,
+                onDragDelta = onDragDelta,
+                onDragEnd = onDragEnd,
+            )
         },
     )
+}
+
+@Composable
+private fun queueItemColors(
+    isCurrent: Boolean,
+    isDragging: Boolean,
+) = ListItemDefaults.colors(
+    containerColor =
+        when {
+            isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = QUEUE_ACTIVE_ALPHA)
+            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+        },
+)
+
+@Composable
+private fun QueueItemTrailingActions(
+    trackTitle: String,
+    onRemove: () -> Unit,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.queue_remove_cd, trackTitle),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.DragHandle,
+            contentDescription = stringResource(R.string.queue_drag_handle_cd, trackTitle),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                onDragDelta(dragAmount.y)
+                            },
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragEnd,
+                        )
+                    },
+        )
+    }
 }

@@ -70,6 +70,7 @@ import com.amir.musicplayer.ui.playlist.AddToPlaylistSheet
 import com.amir.musicplayer.ui.playlist.CreatePlaylistDialog
 import com.amir.musicplayer.ui.playlist.DeletePlaylistDialog
 import com.amir.musicplayer.ui.playlist.RenamePlaylistDialog
+import com.amir.musicplayer.ui.playlist.TrackOptionsSheet
 import com.amir.musicplayer.ui.theme.SoulPlayTheme
 import kotlinx.coroutines.launch
 
@@ -87,6 +88,8 @@ data class LibraryPlaylistActions(
     val onRenamePlaylist: (playlistId: Long, title: String) -> Unit = { _, _ -> },
     val onDeletePlaylist: (playlistId: Long) -> Unit = {},
     val onAddTrackToPlaylist: (playlistId: Long, playlistTitle: String, trackId: Long) -> Unit = { _, _, _ -> },
+    val onPlayNext: (Long) -> Unit = {},
+    val onAddToQueue: (Long) -> Unit = {},
 )
 
 /**
@@ -138,6 +141,8 @@ fun LibraryRoute(
                 onRenamePlaylist = viewModel::onRenamePlaylist,
                 onDeletePlaylist = viewModel::onDeletePlaylist,
                 onAddTrackToPlaylist = viewModel::onAddTrackToPlaylist,
+                onPlayNext = viewModel::onPlayNext,
+                onAddToQueue = viewModel::onAddToQueue,
             ),
         modifier = modifier,
     )
@@ -166,11 +171,7 @@ fun LibraryScreen(
     playlistActions: LibraryPlaylistActions = LibraryPlaylistActions(),
 ) {
     val readyState = uiState as? LibraryUiState.Ready
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var pendingTrackForNewPlaylist by remember { mutableStateOf<TrackUiModel?>(null) }
-    var renamingPlaylist by remember { mutableStateOf<PlaylistUiModel?>(null) }
-    var deletingPlaylist by remember { mutableStateOf<PlaylistUiModel?>(null) }
-    var addingTrackToPlaylist by remember { mutableStateOf<TrackUiModel?>(null) }
+    val overlayState = remember { LibraryOverlayState() }
 
     LibraryScaffold(
         uiState = uiState,
@@ -184,42 +185,35 @@ fun LibraryScreen(
         onRescan = onRescan,
         onToggleFavorite = onToggleFavorite,
         onTrackClick = onTrackClick,
-        onTrackMoreClick = { track -> addingTrackToPlaylist = track },
+        onTrackMoreClick = { track -> overlayState.optionsTrack = track },
         onAlbumClick = onAlbumClick,
         onArtistClick = onArtistClick,
         onOpenSettings = onOpenSettings,
         onFavoritesClick = playlistActions.onFavoritesClick,
         onPlaylistClick = playlistActions.onPlaylistClick,
         onNewPlaylistClick = {
-            pendingTrackForNewPlaylist = null
-            showCreateDialog = true
+            overlayState.pendingTrackForNewPlaylist = null
+            overlayState.showCreateDialog = true
         },
-        onRenamePlaylistClick = { playlist -> renamingPlaylist = playlist },
-        onDeletePlaylistClick = { playlist -> deletingPlaylist = playlist },
+        onRenamePlaylistClick = { playlist -> overlayState.renamingPlaylist = playlist },
+        onDeletePlaylistClick = { playlist -> overlayState.deletingPlaylist = playlist },
         modifier = modifier,
     )
 
     LibraryPlaylistOverlays(
         playlists = readyState?.playlists.orEmpty(),
-        showCreateDialog = showCreateDialog,
-        pendingTrackForNewPlaylist = pendingTrackForNewPlaylist,
-        renamingPlaylist = renamingPlaylist,
-        deletingPlaylist = deletingPlaylist,
-        addingTrackToPlaylist = addingTrackToPlaylist,
+        overlayState = overlayState,
         playlistActions = playlistActions,
-        onDismissCreate = {
-            showCreateDialog = false
-            pendingTrackForNewPlaylist = null
-        },
-        onDismissRename = { renamingPlaylist = null },
-        onDismissDelete = { deletingPlaylist = null },
-        onDismissAddSheet = { addingTrackToPlaylist = null },
-        onStartCreateFromSheet = { track ->
-            addingTrackToPlaylist = null
-            pendingTrackForNewPlaylist = track
-            showCreateDialog = true
-        },
     )
+}
+
+private class LibraryOverlayState {
+    var showCreateDialog by mutableStateOf(false)
+    var pendingTrackForNewPlaylist by mutableStateOf<TrackUiModel?>(null)
+    var renamingPlaylist by mutableStateOf<PlaylistUiModel?>(null)
+    var deletingPlaylist by mutableStateOf<PlaylistUiModel?>(null)
+    var optionsTrack by mutableStateOf<TrackUiModel?>(null)
+    var addingTrackToPlaylist by mutableStateOf<TrackUiModel?>(null)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -291,19 +285,15 @@ private fun LibraryScaffold(
 }
 
 @Composable
-private fun LibraryPlaylistOverlays(
-    playlists: List<PlaylistUiModel>,
+private fun PlaylistManagementDialogs(
     showCreateDialog: Boolean,
     pendingTrackForNewPlaylist: TrackUiModel?,
     renamingPlaylist: PlaylistUiModel?,
     deletingPlaylist: PlaylistUiModel?,
-    addingTrackToPlaylist: TrackUiModel?,
     playlistActions: LibraryPlaylistActions,
     onDismissCreate: () -> Unit,
     onDismissRename: () -> Unit,
     onDismissDelete: () -> Unit,
-    onDismissAddSheet: () -> Unit,
-    onStartCreateFromSheet: (TrackUiModel) -> Unit,
 ) {
     if (showCreateDialog) {
         CreatePlaylistDialog(
@@ -334,19 +324,62 @@ private fun LibraryPlaylistOverlays(
             },
         )
     }
-    addingTrackToPlaylist?.let { track ->
+}
+
+@Composable
+private fun LibraryPlaylistOverlays(
+    playlists: List<PlaylistUiModel>,
+    overlayState: LibraryOverlayState,
+    playlistActions: LibraryPlaylistActions,
+) {
+    overlayState.optionsTrack?.let { track ->
+        TrackOptionsSheet(
+            trackTitle = track.title,
+            onPlayNext = {
+                playlistActions.onPlayNext(track.id)
+                overlayState.optionsTrack = null
+            },
+            onAddToQueue = {
+                playlistActions.onAddToQueue(track.id)
+                overlayState.optionsTrack = null
+            },
+            onAddToPlaylist = {
+                overlayState.optionsTrack = null
+                overlayState.addingTrackToPlaylist = track
+            },
+            onDismiss = { overlayState.optionsTrack = null },
+        )
+    }
+    overlayState.addingTrackToPlaylist?.let { track ->
         AddToPlaylistSheet(
             trackTitle = track.title,
             playlists = playlists,
             onSelectPlaylist = { playlistId ->
                 val title = playlists.firstOrNull { it.id == playlistId }?.title.orEmpty()
                 playlistActions.onAddTrackToPlaylist(playlistId, title, track.id)
-                onDismissAddSheet()
+                overlayState.addingTrackToPlaylist = null
             },
-            onCreateNewPlaylist = { onStartCreateFromSheet(track) },
-            onDismiss = onDismissAddSheet,
+            onCreateNewPlaylist = {
+                overlayState.addingTrackToPlaylist = null
+                overlayState.pendingTrackForNewPlaylist = track
+                overlayState.showCreateDialog = true
+            },
+            onDismiss = { overlayState.addingTrackToPlaylist = null },
         )
     }
+    PlaylistManagementDialogs(
+        showCreateDialog = overlayState.showCreateDialog,
+        pendingTrackForNewPlaylist = overlayState.pendingTrackForNewPlaylist,
+        renamingPlaylist = overlayState.renamingPlaylist,
+        deletingPlaylist = overlayState.deletingPlaylist,
+        playlistActions = playlistActions,
+        onDismissCreate = {
+            overlayState.showCreateDialog = false
+            overlayState.pendingTrackForNewPlaylist = null
+        },
+        onDismissRename = { overlayState.renamingPlaylist = null },
+        onDismissDelete = { overlayState.deletingPlaylist = null },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

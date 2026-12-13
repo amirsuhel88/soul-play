@@ -87,13 +87,15 @@ fun FavoritesDetailRoute(
         onShufflePlay = viewModel::shufflePlay,
         onTrackClick = viewModel::onTrackSelected,
         onToggleFavorite = viewModel::onToggleFavorite,
+        onPlayNext = viewModel::onPlayNext,
+        onAddToQueue = viewModel::onAddToQueue,
         onAddTrackToPlaylist = viewModel::onAddTrackToPlaylist,
         onCreatePlaylistWithTrack = viewModel::onCreatePlaylistWithTrack,
         modifier = modifier,
     )
 }
 
-/** Displays favorited tracks with Play All, Shuffle, and Add-to-Playlist actions. */
+/** Displays favorited tracks with Play All, Shuffle, Queue, and Add-to-Playlist actions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesDetailScreen(
@@ -108,8 +110,11 @@ fun FavoritesDetailScreen(
     onAddTrackToPlaylist: (playlistId: Long, playlistTitle: String, trackId: Long) -> Unit,
     onCreatePlaylistWithTrack: (title: String, trackId: Long) -> Unit,
     modifier: Modifier = Modifier,
+    onPlayNext: (Long) -> Unit = {},
+    onAddToQueue: (Long) -> Unit = {},
 ) {
     val content = uiState as? FavoritesDetailUiState.Content
+    var optionsTrack by remember { mutableStateOf<TrackUiModel?>(null) }
     var addingTrack by remember { mutableStateOf<TrackUiModel?>(null) }
     var pendingTrackForNewPlaylist by remember { mutableStateOf<TrackUiModel?>(null) }
 
@@ -122,9 +127,28 @@ fun FavoritesDetailScreen(
         onShufflePlay = onShufflePlay,
         onTrackClick = onTrackClick,
         onToggleFavorite = onToggleFavorite,
-        onTrackMoreClick = { track -> addingTrack = track },
+        onTrackMoreClick = { track -> optionsTrack = track },
         modifier = modifier,
     )
+
+    optionsTrack?.let { track ->
+        TrackOptionsSheet(
+            trackTitle = track.title,
+            onPlayNext = {
+                onPlayNext(track.id)
+                optionsTrack = null
+            },
+            onAddToQueue = {
+                onAddToQueue(track.id)
+                optionsTrack = null
+            },
+            onAddToPlaylist = {
+                optionsTrack = null
+                addingTrack = track
+            },
+            onDismiss = { optionsTrack = null },
+        )
+    }
 
     FavoritesDetailDialogs(
         playlists = content?.playlists.orEmpty(),

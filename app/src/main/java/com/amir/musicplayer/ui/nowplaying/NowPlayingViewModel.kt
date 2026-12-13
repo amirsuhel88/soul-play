@@ -3,7 +3,6 @@ package com.amir.musicplayer.ui.nowplaying
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.amir.musicplayer.data.local.artwork.AlbumArt
-import com.amir.musicplayer.domain.model.Track
 import com.amir.musicplayer.domain.repository.SettingsRepository
 import com.amir.musicplayer.domain.usecase.ToggleFavoriteUseCase
 import com.amir.musicplayer.playback.PcmSpectrumBridge
@@ -35,8 +34,6 @@ class NowPlayingViewModel
         private val spectrumBridge: PcmSpectrumBridge,
         settingsRepository: SettingsRepository,
     ) : ViewModel() {
-        private var currentQueueDomain: List<Track> = emptyList()
-
         /** Low-frequency track metadata, queue, and transport button state. */
         val ui: StateFlow<NowPlayingUiState> =
             combine(
@@ -45,7 +42,6 @@ class NowPlayingViewModel
                 player.queue,
                 settingsRepository.observeVisualizerEnabled(),
             ) { playbackState, track, queue, visualizerEnabled ->
-                currentQueueDomain = queue
                 NowPlayingUiState(
                     hasTrack = track != null || playbackState.queueSize > 0,
                     trackId = track?.id ?: 0L,
@@ -136,9 +132,22 @@ class NowPlayingViewModel
         }
 
         fun onSelectQueueTrack(index: Int) {
-            val queue = currentQueueDomain
-            if (index !in queue.indices) return
-            player.play(tracks = queue, startIndex = index)
+            player.selectQueueIndex(index)
+        }
+
+        fun onMoveQueueItem(
+            fromIndex: Int,
+            toIndex: Int,
+        ) {
+            player.moveQueueItem(fromIndex = fromIndex, toIndex = toIndex)
+        }
+
+        fun onRemoveQueueItem(index: Int) {
+            player.removeQueueItem(index)
+        }
+
+        fun onReshuffleQueue() {
+            player.reshuffleQueue()
         }
 
         /** Copies latest live 64-band PCM FFT magnitudes into [destination]; returns false if offloaded/idle. */

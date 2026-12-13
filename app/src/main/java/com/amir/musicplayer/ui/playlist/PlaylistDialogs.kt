@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -146,6 +148,88 @@ fun DeletePlaylistDialog(
             }
         },
     )
+}
+
+/**
+ * Bottom sheet presenting queue and playlist actions for a selected track.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrackOptionsSheet(
+    trackTitle: String,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+    ) {
+        TrackOptionsContent(
+            trackTitle = trackTitle,
+            onPlayNext = onPlayNext,
+            onAddToQueue = onAddToQueue,
+            onAddToPlaylist = onAddToPlaylist,
+        )
+    }
+}
+
+@Composable
+private fun TrackOptionsContent(
+    trackTitle: String,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: (() -> Unit)?,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+    ) {
+        Text(
+            text = trackTitle,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+        HorizontalDivider()
+        ListItem(
+            modifier = Modifier.clickable(onClick = onPlayNext),
+            leadingContent = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    contentDescription = null,
+                )
+            },
+            headlineContent = { Text(text = stringResource(R.string.track_action_play_next)) },
+        )
+        ListItem(
+            modifier = Modifier.clickable(onClick = onAddToQueue),
+            leadingContent = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                    contentDescription = null,
+                )
+            },
+            headlineContent = { Text(text = stringResource(R.string.track_action_add_to_queue)) },
+        )
+        if (onAddToPlaylist != null) {
+            ListItem(
+                modifier = Modifier.clickable(onClick = onAddToPlaylist),
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = null,
+                    )
+                },
+                headlineContent = { Text(text = stringResource(R.string.playlists_add_to_playlist)) },
+            )
+        }
+    }
 }
 
 /**

@@ -133,4 +133,26 @@ class FavoritesDetailViewModel
                 }
             }
         }
+
+        fun onPlayNext(trackId: Long) {
+            val track = currentTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.playNext(track)
+            _toastEvents.trySend(
+                PlaylistToastMessage(
+                    messageRes = R.string.track_action_playing_next_toast,
+                    playlistTitle = track.title,
+                ),
+            )
+        }
+
+        fun onAddToQueue(trackId: Long) {
+            val track = currentTracks.firstOrNull { it.id == trackId } ?: return
+            playerController.addToQueue(track)
+            _toastEvents.trySend(
+                PlaylistToastMessage(
+                    messageRes = R.string.track_action_added_to_queue_toast,
+                    playlistTitle = track.title,
+                ),
+            )
+        }
     }

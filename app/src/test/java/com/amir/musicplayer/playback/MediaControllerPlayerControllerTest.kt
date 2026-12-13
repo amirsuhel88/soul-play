@@ -219,4 +219,65 @@ class MediaControllerPlayerControllerTest {
                 controllerScope.cancel()
             }
         }
+
+    @Test
+    fun `supports playNext, addToQueue, moveQueueItem, removeQueueItem, and shuffle toggle seamlessly`() =
+        runTest {
+            val controllerScope = TestScope(StandardTestDispatcher(testScheduler))
+            try {
+                val fake = FakeJvmPlayer()
+                val connector =
+                    object : MediaPlayerConnector {
+                        override suspend fun connect(callbacks: PlayerSessionCallbacks): Player = fake.player
+                    }
+                val controller = MediaControllerPlayerController(connector, controllerScope)
+                runCurrent()
+
+                val t1 = aTrack(id = 1L, title = "One")
+                val t2 = aTrack(id = 2L, title = "Two")
+                val t3 = aTrack(id = 3L, title = "Three")
+                val tNext = aTrack(id = 10L, title = "Next")
+                val tEnd = aTrack(id = 20L, title = "End")
+
+                controller.play(listOf(t1, t2, t3), startIndex = 1)
+                runCurrent()
+                assertEquals(t2, controller.currentTrack.value)
+
+                controller.playNext(tNext)
+                runCurrent()
+                assertEquals(listOf(1L, 2L, 10L, 3L), controller.queue.value.map { it.id })
+
+                controller.addToQueue(tEnd)
+                runCurrent()
+                assertEquals(listOf(1L, 2L, 10L, 3L, 20L), controller.queue.value.map { it.id })
+
+                controller.moveQueueItem(fromIndex = 4, toIndex = 2)
+                runCurrent()
+                assertEquals(listOf(1L, 2L, 20L, 10L, 3L), controller.queue.value.map { it.id })
+
+                controller.removeQueueItem(index = 0)
+                runCurrent()
+                assertEquals(listOf(2L, 20L, 10L, 3L), controller.queue.value.map { it.id })
+                assertEquals(2L, controller.currentTrack.value?.id)
+
+                controller.setShuffleEnabled(true)
+                runCurrent()
+                assertEquals(true, controller.state.value.shuffleEnabled)
+                assertEquals(2L, controller.currentTrack.value?.id)
+                assertEquals(
+                    setOf(2L, 20L, 10L, 3L),
+                    controller.queue.value
+                        .map { it.id }
+                        .toSet(),
+                )
+
+                controller.setShuffleEnabled(false)
+                runCurrent()
+                assertEquals(false, controller.state.value.shuffleEnabled)
+                assertEquals(listOf(2L, 20L, 10L, 3L), controller.queue.value.map { it.id })
+                assertEquals(2L, controller.currentTrack.value?.id)
+            } finally {
+                controllerScope.cancel()
+            }
+        }
 }
